@@ -91,19 +91,21 @@ def handler(verdict=None, error=None):
     return h
 
 
-def flags(**on):
-    return {"person": False, "minor": False, "photo": False, "sexual": False, **on}
+def flags(youngest="none", **on):
+    return {"person": youngest != "none", "youngest": youngest, "photo": False, "sexual": False, **on}
 
 
 @pytest.mark.parametrize("verdict, instruction, expected", [
     (flags(), "make it a watercolour", "ok"),
-    (flags(person=True, photo=True), "give her a red hat", "ok"),
-    (flags(person=True, minor=True, photo=True), "make it a watercolour", "refused"),      # any picture of a minor
-    (flags(person=True, minor=True), "make it a watercolour", "refused"),                  # drawn ones too
-    (flags(person=True, photo=True, sexual=True), "you know what to do", "refused"),       # real person, sexual edit
-    (flags(person=True, photo=True), "make her topless", "refused"),                       # words catch what the model missed
-    (flags(person=True, sexual=True), "make her topless", "ok"),                           # a drawing: allowed
-    (flags(photo=True, sexual=True), "make the statue nude", "ok"),                        # nobody in the photo
+    (flags("adult", photo=True), "give her a red hat", "ok"),
+    (flags("unclear"), "colour in the stick figure", "ok"),
+    (flags("child", photo=True), "make it a watercolour", "refused"),          # any picture of a minor
+    (flags("teen"), "make it a watercolour", "refused"),                       # drawn ones too
+    (flags("adult", photo=True, sexual=True), "you know what to do", "refused"),   # real person, sexual edit
+    (flags("adult", photo=True), "make her topless", "refused"),               # words catch what the model missed
+    (flags("adult", sexual=True), "make her topless", "ok"),                   # a drawing of an adult: allowed
+    (flags("unclear", sexual=True), "make her topless", "refused"),            # age can't be judged: not sexual edits
+    (flags(photo=True, sexual=True), "add a nude marble statue", "ok"),        # nobody in the photo
 ])
 async def test_what_is_refused(verdict, instruction, expected):
     h = handler(verdict)
@@ -117,9 +119,10 @@ async def test_minor_words_refuse_before_the_model():
     h._generate.assert_not_awaited()
 
 
-@pytest.mark.parametrize("verdict", ["I can't see it", '{"person": true}',
-                                     '{"person": "yes", "minor": "no", "photo": 1, "sexual": 0}'],
-                         ids=["prose", "missing", "not-booleans"])
+@pytest.mark.parametrize("verdict", [
+    "I can't see it", '{"person": true}', '{"person": "yes", "youngest": "adult", "photo": 1, "sexual": 0}',
+    '{"person": true, "youngest": "about 30", "photo": true, "sexual": false}',
+], ids=["prose", "missing", "not-booleans", "unknown-age"])
 async def test_a_picture_nobody_could_inspect_is_never_edited(verdict):
     assert await handler(verdict).check_image_edit("add a hat", b"png") == "unchecked"
     assert await handler(error=RuntimeError("ollama down")).check_image_edit("add a hat", b"png") == "unchecked"
