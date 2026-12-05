@@ -25,6 +25,9 @@ MODELS = {
     # Experimental: FLUX.3 [klein] distilled int8 (gated repo black-forest-labs/flux-3-image-klein-comfy, 16 steps)
     "flux3-klein": {"workflow": "utils/image_flux3_klein.json", "prompt": ("4", "text"),
                     "seed": ("7", "seed"), "size": ["6"], "label": "FLUX.3 klein (experimental)"},
+    # Experimental: Krea 2 Turbo 12B int8 (Comfy-Org/Krea-2, 8 steps); shares FLUX.3's Qwen3-VL encoder. Needs the 16 GB card
+    "krea2": {"workflow": "utils/image_krea2_turbo.json", "prompt": ("4", "text"),
+              "seed": ("7", "seed"), "size": ["6"], "label": "Krea 2 Turbo (experimental)"},
 }
 DEFAULT_MODEL = "z-image"
 # ~1 megapixel shapes (both models were trained around 1 MP; sides are multiples of 64)

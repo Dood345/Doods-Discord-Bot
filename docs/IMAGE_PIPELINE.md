@@ -4,6 +4,7 @@ Research notes (October 2026) on the ComfyUI path behind `/imagine`, Cave's `gen
 Nothing here has been measured on our GPU yet. The experiment plan at the end turns the guesses into numbers.
 
 **Current setup:** `utils/image_gen.py` submits `utils/image_z_image_turbo.json` to ComfyUI Desktop on the gaming PC (RTX 3080 10 GB, 32 GB RAM, models on NVMe).
+**Update 2026-12:** the card is now an RTX 4080 SUPER (16 GB). What that changes, and the Krea 2 Turbo results, are in [GPU_16GB_UPGRADES.md](GPU_16GB_UPGRADES.md); this doc's 10 GB constraints are historical.
 The models are Z-Image Turbo `z_image_turbo_int8_convrot.safetensors` (6.2 GB), `qwen_3_4b_fp8_mixed.safetensors` (5.6 GB) and `ae.safetensors`, all from [Comfy-Org/z_image_turbo](https://huggingface.co/Comfy-Org/z_image_turbo).
 `services/image_service.py` unloads Ollama first and calls `/free` afterwards, so every job is a cold load. A job takes about 20–30 s.
 
