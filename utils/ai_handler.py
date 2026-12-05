@@ -470,7 +470,7 @@ UPDATED SUMMARY:"""
                 user_content += "\n\n[Hint: this message contains a YouTube link. If they want it played, call queue_song with the link.]"
             if STORE_LINK.search(message):
                 user_content += "\n\n[Hint: this message contains a game store link. If they want it added, call add_game with link set to it.]"
-            if image is not None:
+            if image is not None and not late_since:  # late replies don't get edit_image (STALE_TOOLS)
                 user_content += ("\n\n[Hint: a picture is attached. If they want it changed, edited, restyled or "
                                  "turned into something, call edit_image with what to change. You cannot see it.]")
             if reply_context:
