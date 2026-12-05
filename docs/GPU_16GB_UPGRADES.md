@@ -10,9 +10,9 @@ Follows on from [IMAGE_PIPELINE.md](IMAGE_PIPELINE.md).
 
 1. **Images: try Krea 2 Turbo as a fourth `/imagine model:`.** It is the one clearly bigger image model that now
    fits (official 13.5 GB int8 build), and it reuses the text encoder we already have. 13.7 GB download.
-2. **Chat: benchmark before switching; the likely outcome is "keep `gemma4:12b`".** The step-up models are all a
-   squeeze at our 32k context. The cheapest test is free: Cydonia 24B is already installed. The best candidate is
-   Gemma 4 26B-A4B in a 13 GB quant.
+2. **Chat: keep the current 12B for now.** Measured: it routes 34/34, so no bigger model can beat it on routing.
+   `gpt-oss:20b` is the only step-up that fits fully on the card and it was the fastest; it is worth a proper
+   look (more runs, and how it sounds as Cave). Gemma 26B-A4B spills, and Cydonia 24B can't call tools.
 3. **The GPU handoff stays.** Chat model + image model still don't fit together, so the unload/`/free` dance and
    the one-job lock don't change.
 
@@ -50,7 +50,18 @@ fast first token (replies stream), and a quick reload after each image job.
 |---|---|---|---|---|
 | HauhauCS Gemma4 12B (production's `OLLAMA_MODEL`) | **34/34** | 1.5 s | 19.9 s | 8.1 GB, 100% GPU |
 | `gemma4:12b` stock | **34/34** | 1.3 s | 11.4 s | 100% GPU |
-| Cydonia 24B IQ4_XS | not run yet (GPU slot ran out) | | | |
+| `gemma4:26b-a4b-it-qat` (one run per case) | **17/17** | 2.2 s | 48.4 s | 15 GB, **16% on CPU** |
+| `gpt-oss:20b` (one run per case) | 16/17 (called a tool for "capital of Australia") | **0.9 s** | 38.9 s | 12 GB, 100% GPU |
+| Cydonia 24B IQ4_XS (one run per case) | **3/17: never called a tool** | 1.7 s | 14.2 s | 15 GB, 10% on CPU |
+
+- **Cydonia is out.** It answered every tool request in plain text. Either the tune or its GGUF chat template
+  doesn't do tool calls through Ollama; not investigated further.
+- **Gemma 26B-A4B routes perfectly but doesn't fit**: it spills at 32k, is slower per message than the 12B
+  and takes far longer to load, which every image job would pay. A 13 GB quant would fit; untested.
+- **`gpt-oss:20b` is the surprise**: it fits entirely on the GPU at 32k and was the fastest per message, even
+  though the bot asks for `think: false` and it can only go down to its lowest thinking level. One miss in 17
+  on a single run is not enough to call it worse or equal. Its voice as Cave was not judged.
+- The 26B and gpt-oss numbers are one run per case; the two 12B rows are two.
 
 - Production does **not** run stock `gemma4:12b`: the server's `.env` names the HauhauCS fine-tune, and the stock
   model wasn't even installed on this PC until today. `.env.example`, `config.py`'s default and `CLAUDE.md` all
