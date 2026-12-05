@@ -30,6 +30,16 @@ MODELS = {
               "seed": ("7", "seed"), "size": ["6"], "label": "Krea 2 Turbo (experimental)"},
 }
 DEFAULT_MODEL = "z-image"
+# Editing an attached picture: FLUX.3 klein with the image as a reference (official edit graph; it kept faces
+# closer to the input than FLUX.2 klein in tests). The input is scaled to ~1 MP, aspect ratio kept
+EDIT = {"workflow": "utils/image_flux3_klein_edit.json", "prompt": ("4", "text"), "image": ("20", "image"),
+        "seed": ("7", "seed"), "label": "FLUX.3 klein"}
+EDIT_INPUT_NAME = "cave_edit_input.png"
+# A blank 64x64 PNG, written over the input after each edit
+BLANK_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000040000000400802000000250be6890000004d4944415478daedcf410d0000080420b57f"
+    "e733850f37684027a9cfa69e13101010101010101010101010101010101010101010101010101010101010101010101010101010101010"
+    "101010b8b772aa037da2ae64ce0000000049454e44ae426082")
 # ~1 megapixel shapes (both models were trained around 1 MP; sides are multiples of 64)
 SHAPES = {"square": (1024, 1024), "tall": (832, 1216), "wide": (1216, 832), "banner": (1344, 768)}
 
@@ -103,7 +113,60 @@ def generate_image(user_prompt, width=1024, height=1024, model=DEFAULT_MODEL):
     workflow = build_workflow(user_prompt, width, height, model)
     if workflow is None:
         return None
+    return run_workflow(workflow)
 
+
+def upload_image(data, name=EDIT_INPUT_NAME):
+    """Put an input image in ComfyUI's input folder; returns the name to give LoadImage (None on failure).
+
+    One fixed name, overwritten each time (jobs are serialised), so users' pictures don't pile up on the PC.
+    """
+    boundary = uuid.uuid4().hex
+    crlf = "\r\n"
+    head = (f'--{boundary}{crlf}Content-Disposition: form-data; name="image"; filename="{name}"{crlf}'
+            f'Content-Type: image/png{crlf}{crlf}')
+    tail = (f'{crlf}--{boundary}{crlf}Content-Disposition: form-data; name="overwrite"{crlf}{crlf}'
+            f'true{crlf}--{boundary}--{crlf}')
+    body = head.encode() + data + tail.encode()
+    try:
+        req = urllib.request.Request(f"{COMFY_URL}/upload/image", data=body,
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        return json.loads(urllib.request.urlopen(req, timeout=HTTP_TIMEOUT).read())["name"]
+    except Exception as e:
+        logger.error(f"Failed to upload the input image: {e}")
+        return None
+
+
+def build_edit_workflow(instruction, image_name):
+    """The edit workflow with the instruction, input image and a random seed filled in (None if it's broken)."""
+    try:
+        with open(EDIT["workflow"], "r", encoding="utf-8") as f:
+            workflow = json.load(f)
+        for key, value in (("prompt", instruction), ("image", image_name), ("seed", random.randint(1, 100000000000000))):
+            node, field = EDIT[key]
+            workflow[node]["inputs"][field] = value
+        return workflow
+    except (FileNotFoundError, KeyError) as e:
+        logger.error(f"Edit workflow {EDIT['workflow']!r} is missing or broken: {e!r}")
+        return None
+
+
+def edit_image(instruction, image_png):
+    """Change an image as instructed (PNG bytes in, raw image bytes out; None on failure)."""
+    logger.info(f"Starting image edit: {instruction}")
+    name = upload_image(image_png)
+    if not name:
+        return None
+    try:
+        workflow = build_edit_workflow(instruction, name)
+        return run_workflow(workflow) if workflow else None
+    finally:
+        # Blank the stored input so the user's picture isn't left on the ComfyUI PC
+        upload_image(BLANK_PNG)
+
+
+def run_workflow(workflow):
+    """Queue an API-format workflow and return the first image it saves (None on failure)."""
     # Connect to the WebSocket to listen for completion
     # Timeout so a stalled ComfyUI can't hang the executor thread (and the GPU lock) forever
     ws = websocket.WebSocket()

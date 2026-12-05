@@ -61,6 +61,13 @@ DEFAULT_CASES = [
     ("describe a sunset to me in one sentence", None),
     ("what's the capital of australia?", None),
 ]
+# Sent with a picture attached (only then is edit_image offered)
+IMAGE_CASES = [
+    ("make this look like a watercolour painting", "edit_image"),
+    ("can you put a party hat on him", "edit_image"),
+    ("change the background to the moon", "edit_image"),
+    ("lol look at this guy", None),
+]
 CHIT_CHAT = [("?", "A question, volunteer? Fantastic!"),
              ("good afternoon", "Good afternoon, Test Subject! Ready to maximize our scientific dividends!"),
              ("write me a poem", "From hot plastic soup we build the future...")]
@@ -95,20 +102,22 @@ async def main(args):
     agent.ToolRegistry.dispatch = stub_dispatch
 
     hits = 0
-    for message, want in DEFAULT_CASES:
+    picture = SimpleNamespace(filename="photo.png", content_type="image/png")
+    cases = [(m, w, None) for m, w in DEFAULT_CASES] + [(m, w, picture) for m, w in IMAGE_CASES]
+    for message, want, image in cases:
         for _ in range(args.runs):
             called.clear()
             handler._last_chat.clear()
             start = time.time()
             reply = await handler.get_chat_response(1, message, guild_id=5, user=owner, guild=SimpleNamespace(id=5),
-                                                    channel=channel, persona=args.persona)
+                                                    channel=channel, persona=args.persona, image=image)
             if not reply:
                 # A None reply means the model call itself failed: that's a broken harness, not a routing miss
                 sys.exit(f"Model call failed for {message!r} (model {os.environ['OLLAMA_MODEL']}); check OLLAMA_URL/OLLAMA_MODEL")
             ok = (want in called) if want else not called
             hits += ok
-            print(f"{'OK  ' if ok else 'MISS'} want={want} got={called} [{time.time() - start:.1f}s] | {message}")
-    total = len(DEFAULT_CASES) * args.runs
+            print(f"{'OK  ' if ok else 'MISS'} want={want} got={called} [{time.time() - start:.1f}s] | {message}{' [+picture]' if image else ''}")
+    total = len(cases) * args.runs
     print(f"routing {hits}/{total}")
     return 0 if hits == total else 1
 

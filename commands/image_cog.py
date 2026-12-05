@@ -7,6 +7,7 @@ from discord import app_commands
 import logging
 
 from utils.image_compose import clearance_for, id_badge, poster_caption, subject_number
+from utils.image_edit import edit_outcome_text, is_image_attachment
 from utils.image_gen import DEFAULT_MODEL, MODELS
 from utils.layouts import clip
 
@@ -57,6 +58,34 @@ class ImageCog(commands.Cog):
         except Exception as e:
             logger.error(f"Image generation error: {e}")
             await interaction.followup.send(self.bot.dialogue.get("system", "image_error", error=type(e).__name__))
+
+    @app_commands.command(name="edit", description="Change a picture: attach it and say what to change")
+    @app_commands.describe(image="The picture to change (PNG, JPG or WebP)",
+                           instruction="What to change, e.g. 'make it a watercolour' or 'add a party hat'")
+    async def edit(self, interaction: discord.Interaction, image: discord.Attachment, instruction: str):
+        await interaction.response.defer()
+        dialogue = self.bot.dialogue
+        if not is_image_attachment(image):
+            await interaction.followup.send(dialogue.get("system", "image_edit_unreadable"), ephemeral=True)
+            return
+        blocked = self.images.check_available(interaction.user.id)
+        if blocked:
+            await interaction.followup.send(dialogue.get("system", f"image_{blocked}"), ephemeral=True)
+            return
+        status_msg = await interaction.followup.send(
+            dialogue.get("system", "image_edit_processing", instruction=clip(instruction, 300)), wait=True)
+        try:
+            result = await self.images.edit(interaction.user.id, instruction, image)
+            text = edit_outcome_text(dialogue, result, instruction)
+            if result.status == "ok":
+                await status_msg.delete()
+                await interaction.channel.send(text[:2000], file=discord.File(io.BytesIO(result.image), filename="edited.png"),
+                                               allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await status_msg.edit(content=text)
+        except Exception as e:
+            logger.error(f"Image edit error: {e}")
+            await status_msg.edit(content=dialogue.get("system", "image_error", error=type(e).__name__))
 
     # --- Image fun: the model draws, Pillow letters (generated text is unreliable) ---
 

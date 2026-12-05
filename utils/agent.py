@@ -26,6 +26,7 @@ class ToolContext:
     blocked: set = field(default_factory=set)  # tools not offered this turn (e.g. stale catch-up replies)
     cards: list = field(default_factory=list)  # text of each confirmation card posted this turn
     persona: Any = None  # channel persona key (None = Cave); its memory is kept apart
+    image: Any = None  # picture attached to (or replied to by) the message, for edit_image
 
 
 @dataclass

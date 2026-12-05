@@ -4,15 +4,19 @@ Tool output is read back to the user in a (possibly public) channel: never inclu
 """
 
 import io
+import logging
 
 import discord
 
 from utils.agent import Tool, ToolContext, ToolRegistry
 from utils.auth import is_authorized
 from utils.confirm import post_confirmation
+from utils.image_edit import edit_outcome_text
 from utils.layouts import clip
 from services.printer_service import describe as describe_printer
 from utils.members import member_name
+
+logger = logging.getLogger(__name__)
 
 
 async def _recommend_games(ctx: ToolContext, players: int = 0, tag: str = None) -> str:
@@ -283,6 +287,36 @@ async def _generate_image(ctx: ToolContext, prompt: str, shape: str = "square") 
             "Tell the user it's on the way; do not describe it as finished.")
 
 
+async def _edit_image(ctx: ToolContext, instruction: str) -> str:
+    images = getattr(ctx.bot, "image_service", None)
+    if images is None or ctx.channel is None:
+        return "ERROR: image editing isn't available here."
+    if ctx.image is None:
+        return "ERROR: there's no picture to edit. Ask the user to attach one or reply to a message that has one."
+    instruction = " ".join(str(instruction).split())[:500]
+    if not instruction:
+        return "ERROR: say what to change in the picture."
+    if key := images.check_available(ctx.user.id):
+        return {"busy": "ERROR: the image generator is busy with another job; try again in a minute.",
+                "cooldown": "ERROR: this user made an image less than a minute ago; ask them to wait."}[key]
+
+    channel, user_id, dialogue, attachment = ctx.channel, ctx.user.id, ctx.bot.dialogue, ctx.image
+
+    async def job():
+        try:
+            result = await images.edit(user_id, instruction, attachment)
+            text = edit_outcome_text(dialogue, result, instruction)
+            file = discord.File(io.BytesIO(result.image), filename="edited.png") if result.status == "ok" else None
+            await channel.send(text[:2000], file=file, allowed_mentions=discord.AllowedMentions.none())
+        except Exception as e:
+            logger.error(f"Image edit job failed: {e!r}")
+            await channel.send(dialogue.get("system", "image_error", error=type(e).__name__))
+
+    images.run_in_background(job())
+    return ("STARTED: the picture is being edited and the result will be posted in this channel in about a minute "
+            "(or a note saying why it couldn't be). Tell the user it's on the way; do not describe it as finished.")
+
+
 async def _remember_fact(ctx: ToolContext, fact: str) -> str:
     # Notes made in DMs stay private to DMs (servers only see them if the user asks about their DMs)
     status = await ctx.bot.db.add_user_fact(ctx.user.id, str(fact), is_dm=ctx.guild is None, persona=ctx.persona)
@@ -421,6 +455,17 @@ def build_cave_tools() -> ToolRegistry:
                 "shape": {"type": "string", "enum": ["square", "tall", "wide"],
                           "description": "Optional: tall for portraits/posters, wide for scenes/landscapes"},
             }, "required": ["prompt"]},
+        ),
+        Tool(
+            name="edit_image",
+            description="Change the picture the user attached (or replied to) as they ask, and post the result in "
+                        "this channel: restyle it, add or remove things, change the background, etc.",
+            handler=_edit_image,
+            parameters={"type": "object", "properties": {
+                "instruction": {"type": "string",
+                                "description": "What to change, as a plain instruction, e.g. 'make it a watercolour "
+                                               "painting' or 'give the dog a wizard hat'"},
+            }, "required": ["instruction"]},
         ),
         Tool(
             name="remember_fact",

@@ -258,6 +258,33 @@
     ],
     "image_cooldown": [
       "🎙️ Slow down, Picasso. Give the furnace a minute to cool between your commissions."
+    ],
+    "image_edit_processing": [
+      "✏️ **Editing:** *{instruction}*\n🔍 Inspecting the picture, then about half a minute at the easel..."
+    ],
+    "image_edit_success": [
+      "✏️ **Edited:** *{instruction}*"
+    ],
+    "image_edit_refused": [
+      "🚫 **Request Denied:** I won't edit that one. No pictures of anyone who looks under 18, and no sexual edits of photos of real people."
+    ],
+    "image_edit_unchecked": [
+      "⚠️ **Not edited:** I couldn't inspect that picture just now, and I don't edit what I can't inspect. Try again in a minute."
+    ],
+    "image_edit_no_image": [
+      "🖼️ Attach a picture (PNG, JPG or WebP), or reply to a message that has one, and tell me what to change."
+    ],
+    "image_edit_unreadable": [
+      "⚠️ I couldn't read that file as a picture. Send a PNG, JPG or WebP."
+    ],
+    "image_edit_too_big": [
+      "⚠️ That picture is too big for the lab. Keep it under 12 MB."
+    ],
+    "image_edit_too_small": [
+      "⚠️ That picture is too small to work on. It needs to be at least 128 pixels on each side."
+    ],
+    "image_edit_shape": [
+      "⚠️ That picture is too long and thin. Crop it to at most 3:1 and send it again."
     ]
   }
 }

@@ -21,6 +21,7 @@ import discord
 
 from config import BotConfig
 from utils.ai_handler import CARD_ONLY
+from utils.image_edit import find_image
 from utils.members import find_member
 from utils.streaming import ReplyStreamer
 
@@ -85,6 +86,7 @@ async def answer_mention(bot, message, *, on_fail: Optional[Callable[[], Awaitab
         prefix = f"{prefix}**{personas.label(persona)}:** "
     streamer = ReplyStreamer(message, prefix=prefix)
     reply_context = await reply_context_for(message)
+    image = await find_image(message)  # attached here, or on the message being replied to
     # Decided with no await before get_chat_response claims the user, so it can't change in between
     if late_since and message.author.id in handler._busy_users:
         return Outcome("busy")
@@ -94,7 +96,7 @@ async def answer_mention(bot, message, *, on_fail: Optional[Callable[[], Awaitab
             message.author.id, mention_text(message.content, bot.user.id), guild_id,
             reply_context=reply_context, user=user or message.author, guild=message.guild,
             channel=message.channel, on_text=streamer.update, late_since=late_since, card_only_ok=True,
-            persona=persona)
+            persona=persona, image=image)
     if response == CARD_ONLY:
         if streamer.reply is not None:  # text that streamed before the card went up
             try:
