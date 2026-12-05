@@ -2,8 +2,8 @@
 
 Research notes, 2026-12-04. The gaming PC went from an RTX 3080 (10 GB) to an **RTX 4080 SUPER (16 GB)**.
 This covers the two things on that card the bot uses: ComfyUI images and the Ollama chat model.
-**Nothing here was run on the GPU** (another project was using it). File sizes come from the Ollama library and
-Hugging Face on the day; quality claims are marked where they are only vendor or blog claims.
+The chat-model routing numbers and the Krea 2 A/B were measured on the card; file sizes come from the Ollama
+library and Hugging Face on the day, and quality claims are marked where they are only vendor or blog claims.
 Follows on from [IMAGE_PIPELINE.md](IMAGE_PIPELINE.md).
 
 ## TL;DR
@@ -72,15 +72,10 @@ fast first token (replies stream), and a quick reload after each image job.
 - The cold-load difference (19.9 s vs 11.4 s) is one sample each and the first model also paid for a cold
   disk cache, so don't read much into it.
 
-**Recommendation.** Don't switch on reputation. Run the routing benchmark first:
-
-- Each candidate through `scripts/route_bench.py` with `OLLAMA_MODEL=<tag>` (it already exists for this; tools
-  are stubbed). Order: Cydonia (free), then Gemma 26B-A4B Q3_K_L, then `gpt-oss:20b` only if the first two disappoint.
-- Record for each: routing score vs `gemma4:12b`, time to first token, tokens/s, `runner.size` vs `runner.vram`
-  from Ollama's `server.log` (any gap is a spill), and reload time after an image job.
-- Read 10 replies for voice. A model that routes worse than today is out, however it sounds.
-- Switch only if routing is at least equal and the reply isn't noticeably slower. A 13 GB model also makes the
-  post-image reload roughly twice as long.
+**Recommendation: stay on the 12B.** The benchmark above settles routing. The only open question is
+`gpt-oss:20b` (kept installed for it): if it's ever tried, run `scripts/route_bench.py --runs 3` with
+`OLLAMA_MODEL=gpt-oss:20b`, read 10 replies for Cave's voice, and switch only if routing is at least equal.
+A 12 GB model also makes the reload after every image job slower. Gemma 26B-A4B and the q8 12B were deleted.
 
 **Shared server.** Three projects use this Ollama. The audiobook project has its own bake-off planned
 (`gemma4:12b`, Gemma 26B-A4B, `gpt-oss:20b`, Qwen 3.6) but **hasn't run it yet**, and it judges JSON speaker
@@ -122,6 +117,27 @@ unloading Ollama and calling `/free`. A bigger chat model makes that more true, 
 Turbo, then Qwen-Image 2.1 Turbo on the two text prompts and the poster. Record cold and warm time and peak
 dedicated VRAM, and check Windows' "shared GPU memory" for a spill.
 
+**Measured 2026-12-05 on the 4080 SUPER** (6 prompts through the bot's enhancer, 1024², models alternating so
+every job reloads its model from the file cache, as production does after `/free`):
+
+| Model | Per image | VRAM after the job |
+|---|---|---|
+| Z-Image Turbo (8 steps) | 10.9 s median (13.9 s first) | 12.6–13.0 GB |
+| FLUX.3 klein (16 steps) | 11.1 s median | 10.3–10.7 GB |
+| Krea 2 Turbo (8 steps) | 16.4 s median | 13.4–13.5 GB, no spill |
+
+- All 18 images generated. Krea 2 is now `/imagine model: krea2` (experimental; `utils/image_krea2_turbo.json`,
+  the official int8 template's core nodes: encoder type `krea2`, zeroed negative, euler/simple, CFG 1).
+- By eye, one seed per prompt, so treat as impressions: Krea 2's photo and portrait are the most natural-looking
+  of the three, and all three spelled the two-line shop sign correctly. It isn't a clear enough step up over
+  Z-Image to change the default, and it costs ~5 s more per image.
+
+**Editing works with what's installed** (official edit graphs, one reference image scaled to ~1 MP, aspect kept):
+FLUX.2 klein 4B edits in ~9 s and FLUX.3 klein in ~17 s. Five test edits each (add a hat and glasses, swap the
+background, photo → watercolour, summer → winter, change a pose on a non-square image) all did what was asked.
+FLUX.3 kept the person's face closer to the input; FLUX.2 drifted on the restyle. No download needed, so
+Qwen-Image 2.1 is only worth it if on-image text edits matter.
+
 ## 3. Not researched, but now plausible
 
 - **Short video** (`/animate`): 16 GB is the entry point for the current open video models. Needs its own look.
@@ -132,12 +148,12 @@ dedicated VRAM, and check Windows' "shared GPU memory" for a spill.
 
 | # | Change | Effort | Download | Expected gain |
 |---|---|---|---|---|
-| 1 | Re-measure current image timings on the new card | XS | none | Know the new baseline (likely well under 10 s) |
-| 2 | Krea 2 Turbo as `/imagine model: krea2` | S (one workflow JSON + a `MODELS` entry) | 13.7 GB | Best shot at visibly better photos and styles |
-| 3 | Route-bench Cydonia 24B, then Gemma 26B-A4B Q3_K_L | S | 0 / 13.2 GB | Possibly a smarter Cave; likely confirms 12B |
+| 1 | ~~Re-measure current image timings on the new card~~ | Done | — | ~11 s per image (table above) |
+| 2 | ~~Krea 2 Turbo as `/imagine model: krea2`~~ | Done | — | Experimental choice; not a new default |
+| 3 | ~~Route-bench bigger chat models~~ | Done | — | Confirmed the 12B (table above) |
 | 4 | Qwen-Image 2.1 Turbo for posters with real lettering, and editing | M | 14–17 GB | New capability more than quality |
 | 5 | Opt-in `hd:` second pass | M | none | Sharper full-size images |
-| 6 | Update `CLAUDE.md`'s "10 GB card" wording | XS | none | Accuracy |
+| 6 | ~~Update `CLAUDE.md`'s "10 GB card" wording~~ | Done | — | — |
 
 ## Sources
 
