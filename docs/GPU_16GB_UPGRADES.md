@@ -35,13 +35,31 @@ fast first token (replies stream), and a quick reload after each image job.
 
 | Candidate | File | Fits at 32k? | For | Against |
 |---|---|---|---|---|
-| `gemma4:12b` (current, Q4_K_M) | 8.0 GB | ✅ easily | Routing is tuned and benchmarked on it; vision input; 6–8 s reload | — |
+| HauhauCS Gemma4 12B QAT uncensored (**what production runs**, see below) | 7.6 GB | ✅ 8.1 GB loaded, all on the GPU | Routing is tuned on it: 34/34 measured | — |
+| `gemma4:12b` (stock, Q4_K_M; the code's default) | 8.0 GB | ✅ easily | 34/34 measured, slightly faster; vision input | Refuses more than the uncensored tune (not measured here) |
 | `gemma4:12b-it-q8_0` | 13 GB | ❌ spills at 32k, fits at 8–16k | Same model, zero prompt risk | Q4 → Q8 is a small quality step for a 2× larger, slower-loading file. Low value. |
 | **Gemma 4 26B-A4B** (mixture-of-experts, ~4B active per token) | Ollama's `26b-a4b-it-qat` is 16 GB (too big). [bartowski](https://huggingface.co/bartowski/google_gemma-4-26B-A4B-it-GGUF): Q3_K_M 13.0, Q3_K_L 13.2, IQ4_XS 14.2, Q4_0 14.8 GB | ❌ at 32k. Q3_K_M/L fit at ~8k | Same family, so the system prompt and tool format carry over; blogs call it the smartest general model in this class and fast for its size | Needs a 3-bit quant or a smaller context to fit. Both cost something. Untested here. |
 | `gpt-oss:20b` | 14 GB | ❌ | Known for clean tool-call JSON | **Thinking can't be switched off** ([Ollama docs](https://docs.ollama.com/capabilities/thinking): lowest level only), and the bot relies on `think: false`. Text only. Tight even at 8k. |
 | `mistral-small3.2:24b` (Q4_K_M) | 15 GB | ❌ | Tools + vision | Too big; a year old. |
 | Cydonia 24B v4.3 IQ4_XS (**already installed** for another project) | 12 GB | ⚠️ 1.4 GiB spill at 32k, fits at 16k | Zero download. A roleplay tune of Mistral Small, so Cave's voice may be better. If it worked, two projects would share one loaded model. | Roleplay tunes are often worse at tool calls. 12.9 tok/s in the one logged run (while spilled). |
 | `qwen3.6:27b` (Q4_K_M) | 17 GB | ❌ | — | Doesn't fit. |
+
+**Measured 2026-12-04 on the 4080 SUPER** (`scripts/route_bench.py --runs 2`, 17 cases × 2, 32k context):
+
+| Model | Routing | Median per message | First message (cold load) | Loaded |
+|---|---|---|---|---|
+| HauhauCS Gemma4 12B (production's `OLLAMA_MODEL`) | **34/34** | 1.5 s | 19.9 s | 8.1 GB, 100% GPU |
+| `gemma4:12b` stock | **34/34** | 1.3 s | 11.4 s | 100% GPU |
+| Cydonia 24B IQ4_XS | not run yet (GPU slot ran out) | | | |
+
+- Production does **not** run stock `gemma4:12b`: the server's `.env` names the HauhauCS fine-tune, and the stock
+  model wasn't even installed on this PC until today. `.env.example`, `config.py`'s default and `CLAUDE.md` all
+  say `gemma4:12b`.
+- The baseline is perfect on this benchmark, so a bigger model **can't score higher on routing here**. It could
+  only win on voice or on harder cases the benchmark doesn't have, and it would be slower. That raises the bar
+  for switching.
+- The cold-load difference (19.9 s vs 11.4 s) is one sample each and the first model also paid for a cold
+  disk cache, so don't read much into it.
 
 **Recommendation.** Don't switch on reputation. Run the routing benchmark first:
 
