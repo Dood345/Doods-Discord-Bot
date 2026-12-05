@@ -48,6 +48,38 @@ async def test_lookup_never_fetches_non_store_links():
     store._json.assert_not_awaited()
 
 
+class FakeResp:
+    def __init__(self, status, body):
+        self.status, self.body = status, body
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def json(self, content_type=None):
+        import json
+        return json.loads(self.body)
+
+
+async def test_reviews_redirect_or_html_doesnt_lose_the_game():
+    # Steam's /appreviews now 302s to the HTML homepage; the game details must survive without a review summary
+    store = StoreLookup()
+    seen = []
+    for reviews in (FakeResp(302, ""), FakeResp(200, "<!DOCTYPE html><html>")):
+        def get(url, params=None, allow_redirects=True, reviews=reviews):
+            seen.append(allow_redirects)
+            if "appdetails" in url:
+                return FakeResp(200, '{"892970": {"success": true, "data": %s}}' % __import__("json").dumps(VALHEIM))
+            return reviews
+        session = SimpleNamespace(get=get)
+        assert await store._json(session, "/appreviews/892970", {}) is None
+        details = await store._json(session, "/api/appdetails", {})
+        assert details["892970"]["data"]["name"] == "Valheim"
+    assert seen and not any(seen)                                  # redirects are never followed
+
+
 def fake_service(db, info):
     service = GameService(db, DialogueManager(), store_lookup=SimpleNamespace(lookup=AsyncMock(return_value=info)))
     return service

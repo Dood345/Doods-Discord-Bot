@@ -103,11 +103,16 @@ class StoreLookup:
         self.timeout = aiohttp.ClientTimeout(total=timeout)
 
     async def _json(self, session, path: str, params: Dict) -> Optional[Dict]:
-        async with session.get(f"{STEAM_API}{path}", params=params) as resp:
+        # No redirects: Steam answers a blocked/retired endpoint with a 302 to its HTML homepage
+        async with session.get(f"{STEAM_API}{path}", params=params, allow_redirects=False) as resp:
             if resp.status != 200:
                 logger.warning(f"Steam {path} returned {resp.status}")
                 return None
-            return await resp.json(content_type=None)
+            try:
+                return await resp.json(content_type=None)
+            except ValueError:
+                logger.warning(f"Steam {path} didn't return JSON")
+                return None
 
     async def _steam_search(self, session, title: str) -> Optional[int]:
         found = await self._json(session, "/api/storesearch/", {"term": title, "cc": "us", "l": "en"})
