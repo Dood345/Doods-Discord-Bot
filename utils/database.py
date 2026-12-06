@@ -124,6 +124,11 @@ class DatabaseHandler:
                              value TEXT,
                              PRIMARY KEY (guild_id, key))''')
 
+                # Fingerprints of pictures the bot made itself (an edit of one isn't an edit of a real photo)
+                await conn.execute('''CREATE TABLE IF NOT EXISTS generated_images
+                            (sha256 TEXT PRIMARY KEY,
+                             created_at DATETIME DEFAULT CURRENT_TIMESTAMP)''')
+
                 # Facility announcements: what's been announced (never repeat), and opt-in birthdays
                 await conn.execute('''CREATE TABLE IF NOT EXISTS announced
                             (item_key TEXT PRIMARY KEY,
@@ -736,3 +741,13 @@ class DatabaseHandler:
         except Exception as e:
             logger.exception(f"Recommendation failed: {e}")
             return "DATABASE ERROR: The file cabinets are jammed."
+
+    async def add_generated_image(self, sha256: str):
+        async with self.get_connection() as conn:
+            await conn.execute("INSERT OR IGNORE INTO generated_images (sha256) VALUES (?)", (sha256,))
+            await conn.commit()
+
+    async def is_generated_image(self, sha256: str) -> bool:
+        async with self.get_connection() as conn:
+            async with conn.execute("SELECT 1 FROM generated_images WHERE sha256 = ?", (sha256,)) as cursor:
+                return await cursor.fetchone() is not None

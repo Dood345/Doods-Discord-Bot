@@ -106,6 +106,7 @@ class ImageCog(commands.Cog):
                 await status_msg.edit(content=self.bot.dialogue.get("system", key))
                 return
             image = await compose(result.image)
+            await self.images.remember(image)
             await status_msg.delete()
             await interaction.channel.send(caption, file=discord.File(io.BytesIO(image), filename=filename),
                                            allowed_mentions=discord.AllowedMentions.none())

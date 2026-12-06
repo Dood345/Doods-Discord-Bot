@@ -32,6 +32,7 @@ def test_subject_number_is_stable_and_not_the_id():
 def cog(result):
     images = MagicMock()
     images.check_available.return_value = None
+    images.remember = AsyncMock()
     images.generate = AsyncMock(return_value=result)
     ai = SimpleNamespace(complete=AsyncMock(return_value='"Testing Is Mandatory"\nextra'), _get_persona_system_prompt=lambda: "Cave")
     bot = SimpleNamespace(image_service=images, ai_handler=ai, dialogue=SimpleNamespace(get=lambda *a, **k: a[1]))

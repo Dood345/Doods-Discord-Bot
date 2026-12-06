@@ -131,6 +131,16 @@ async def test_a_picture_nobody_could_inspect_is_never_edited(verdict):
     assert await off.check_image_edit("add a hat", b"png") == "unchecked"
 
 
+async def test_pictures_the_bot_made_skip_only_the_real_photo_rule():
+    photo = flags("adult", photo=True, sexual=True)
+    assert await handler(photo).check_image_edit("make her topless", b"png") == "refused"
+    assert await handler(photo).check_image_edit("make her topless", b"png", generated=True) == "ok"
+    for age in ("child", "teen", "unclear"):                       # the age rules never relax
+        verdict = flags(age, photo=True, sexual=True)
+        assert await handler(verdict).check_image_edit("make her topless", b"png", generated=True) == "refused"
+    assert await handler(flags("teen", photo=True)).check_image_edit("add a hat", b"png", generated=True) == "refused"
+
+
 # --- the service ---
 
 @pytest.fixture
@@ -278,3 +288,21 @@ async def test_edit_tool_is_only_offered_when_a_picture_is_attached(temp_db):
         assert await h.get_chat_response(user_id, "make this a watercolour", user=user, image=image) == "On it."
         assert ("edit_image" in seen["tools"]) is offered
         assert ("a picture is attached" in seen["user"]) is offered
+
+
+async def test_only_byte_identical_generated_pictures_count_as_made_here(comfy, temp_db, monkeypatch):
+    monkeypatch.setattr(image_mod, "generate_image", lambda *a: GENERATED)
+    ai = fake_ai()
+    ai.db, ai.enhance_image_prompt = temp_db, AsyncMock(return_value="a prompt")
+    svc = ImageService(ai)
+    assert (await svc.generate(1, "a woman on a beach")).image == GENERATED
+
+    await svc.edit(2, "add a hat", attachment(picture((640, 640))))            # someone's own upload
+    assert ai.check_image_edit.await_args.kwargs == {"generated": False}
+    await svc.edit(3, "add a hat", attachment(GENERATED))                      # the picture the bot just made
+    assert ai.check_image_edit.await_args.kwargs == {"generated": True}
+    # the edit of it is remembered too
+    assert await svc.made_here(comfy.result) and not await svc.made_here(picture((640, 640)))
+
+
+GENERATED = picture((512, 512), fmt="PNG")

@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import time
 from dataclasses import dataclass
@@ -41,6 +42,23 @@ class ImageService:
             return "cooldown"
         return None
 
+    async def remember(self, image: Optional[bytes]):
+        """Record a picture the bot made itself, so a later edit of it isn't treated as a real person's photo."""
+        db = getattr(self.ai, "db", None)
+        if db is not None and image:
+            try:
+                await db.add_generated_image(hashlib.sha256(image).hexdigest())
+            except Exception as e:
+                logger.warning(f"Couldn't record a generated image: {e!r}")
+
+    async def made_here(self, image: bytes) -> bool:
+        db = getattr(self.ai, "db", None)
+        try:
+            return db is not None and await db.is_generated_image(hashlib.sha256(image).hexdigest())
+        except Exception as e:
+            logger.warning(f"Couldn't look up a generated image: {e!r}")
+            return False
+
     async def is_online(self) -> bool:
         """Whether ComfyUI answers right now (about a second at most)."""
         return await asyncio.to_thread(is_comfy_online)
@@ -74,6 +92,7 @@ class ImageService:
                 await asyncio.to_thread(free_comfy_memory)
             if not image:
                 return ImageResult("failed", enhanced_prompt=enhanced)
+            await self.remember(image)
             return ImageResult("ok", image=image, enhanced_prompt=enhanced)
 
     async def edit(self, user_id: int, instruction: str, attachment) -> ImageResult:
@@ -91,11 +110,14 @@ class ImageService:
             if not await asyncio.to_thread(is_comfy_online):
                 return ImageResult("offline")
             try:
-                image = await asyncio.to_thread(prepare_edit_image, await read_attachment(attachment))
+                original = await read_attachment(attachment)
+                image = await asyncio.to_thread(prepare_edit_image, original)
             except EditInputError as e:
                 return ImageResult("bad_image", reason=e.reason)   # no cooldown: they can try another picture
 
-            verdict = await self.ai.check_image_edit(instruction, image) if self.ai is not None else "unchecked"
+            ours = await self.made_here(original)   # byte-identical to something generated here: no real person
+            verdict = (await self.ai.check_image_edit(instruction, image, generated=ours)
+                       if self.ai is not None else "unchecked")
             if verdict != "ok":
                 logger.info(f"Image edit {verdict} for user {user_id}")
                 return ImageResult(verdict)
@@ -108,6 +130,8 @@ class ImageService:
                 await asyncio.to_thread(free_comfy_memory)
             if not edited:
                 return ImageResult("failed", enhanced_prompt=instruction)
+            if ours:
+                await self.remember(edited)   # an edit of a generated picture is still not a real photo
             return ImageResult("ok", image=edited, enhanced_prompt=instruction)
 
     def run_in_background(self, coro):

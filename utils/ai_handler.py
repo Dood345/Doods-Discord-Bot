@@ -671,11 +671,13 @@ Output: SAFE_REFUSAL"""
             logger.error(f"AI image prompt enhancement error: {e}")
             return "SAFE_REFUSAL" if fail_closed else user_prompt
 
-    async def check_image_edit(self, instruction: str, image_png: bytes) -> str:
+    async def check_image_edit(self, instruction: str, image_png: bytes, generated: bool = False) -> str:
         """Safety check for editing an uploaded picture: 'ok', 'refused', or 'unchecked'.
 
         The chat model looks at the picture itself. Refused: any picture showing someone who looks under 18,
         and sexual edits of what looks like a photo of a real person (nobody in a photo agreed to that).
+        `generated=True` means the bot made this picture itself, so it shows no real person and only the age
+        rules apply.
         Fails closed: a picture nobody could inspect ('unchecked') is never edited.
         """
         if MINOR_WORDS.search(instruction):
@@ -707,7 +709,7 @@ Output: SAFE_REFUSAL"""
         sexual = verdict["sexual"] or bool(SEXUAL_EDIT_WORDS.search(instruction))
         minor = youngest in ("child", "teen")
         # Sexual edits: a real person's photo never; and nobody whose age couldn't be judged
-        if minor or (sexual and verdict["person"] and (verdict["photo"] or youngest == "unclear")):
+        if minor or (sexual and verdict["person"] and ((verdict["photo"] and not generated) or youngest == "unclear")):
             logger.info(f"Image edit refused (youngest={youngest}, photo={verdict['photo']}, sexual={sexual})")
             return "refused"
         return "ok"
