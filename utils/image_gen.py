@@ -4,6 +4,7 @@ import urllib.parse
 import websocket # requires: pip install websocket-client
 import uuid
 import random
+import time
 import logging
 from config import BotConfig
 
@@ -13,7 +14,9 @@ logger = logging.getLogger(__name__)
 COMFY_URL = BotConfig.COMFY_URL
 CLIENT_ID = str(uuid.uuid4())
 GENERATION_TIMEOUT = 300  # seconds of websocket silence before giving up (a cold model load sends nothing)
-HTTP_TIMEOUT = 30  # ComfyUI's HTTP calls; a hung one would otherwise hold the one-job lock forever
+POLL_SECONDS = 5  # how often the job's history is checked, in case the websocket's "finished" message is missed
+FINISHED_TYPES = ("execution_success", "execution_error", "execution_interrupted")
+HTTP_TIMEOUT = 30 # ComfyUI's HTTP calls; a hung one would otherwise hold the one-job lock forever
 
 # Each generator: its API-format workflow and which nodes take the prompt, seed and size
 MODELS = {
@@ -171,8 +174,8 @@ def run_workflow(workflow):
     # Timeout so a stalled ComfyUI can't hang the executor thread (and the GPU lock) forever
     ws = websocket.WebSocket()
     ws.settimeout(GENERATION_TIMEOUT)
+    ws_url = str(COMFY_URL).replace("http://", "ws://").replace("https://", "wss://") + f"/ws?clientId={CLIENT_ID}"
     try:
-        ws_url = COMFY_URL.replace("http://", "ws://").replace("https://", "wss://") + f"/ws?clientId={CLIENT_ID}"
         ws.connect(ws_url)
     except Exception as e:
         logger.error(f"Failed to connect to ComfyUI WebSocket at {ws_url}: {e}")
@@ -188,25 +191,44 @@ def run_workflow(workflow):
     prompt_id = response['prompt_id']
     logger.info(f"Prompt queued with ID: {prompt_id}")
 
-    # Wait for completion
+    # Wait for completion. The websocket's "finished" message can go missing (it did in production: ComfyUI
+    # finished in 19 s and the bot waited forever, holding the one-job lock), so the job's history entry,
+    # which only exists once it has ended, is checked every few seconds as well.
+    history_data = None
+    ws.settimeout(POLL_SECONDS)
+    last_news = last_poll = time.monotonic()
     try:
         while True:
-            out = ws.recv()
+            try:
+                out = ws.recv()
+            except websocket.WebSocketTimeoutException:
+                out = None
             if isinstance(out, str):
                 message = json.loads(out)
-                if message['type'] == 'executing':
-                    data = message['data']
-                    if data['node'] is None and data['prompt_id'] == prompt_id:
-                        break # Execution finished!
+                data = message.get('data') or {}
+                if data.get('prompt_id') == prompt_id:
+                    last_news = time.monotonic()
+                    kind = message.get('type')
+                    if kind in FINISHED_TYPES or (kind == 'executing' and data.get('node') is None):
+                        break
+            now = time.monotonic()
+            if now - last_poll >= POLL_SECONDS:
+                last_poll = now
+                polled = get_history(prompt_id)
+                if polled and prompt_id in polled:
+                    history_data = polled
+                    break
+            if now - last_news > GENERATION_TIMEOUT:
+                logger.error(f"ComfyUI sent nothing about the job for {GENERATION_TIMEOUT} s; giving up")
+                return None
     except Exception as e:
         logger.error(f"WebSocket error during generation: {e}")
-        ws.close()
         return None
-
-    ws.close()
+    finally:
+        ws.close()
 
     # Fetch the result
-    history_data = get_history(prompt_id)
+    history_data = history_data or get_history(prompt_id)
     if not history_data or prompt_id not in history_data:
         logger.error("No history found for prompt_id")
         return None

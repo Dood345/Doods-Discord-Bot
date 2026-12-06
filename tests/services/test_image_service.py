@@ -164,3 +164,61 @@ async def test_prompts_about_minors_are_refused_before_the_model():
     handler._generate.assert_not_awaited()
     for prompt in ("a kidney bean salad", "a 30 year old woman at the beach", "goat kidneys"):
         assert await handler.enhance_image_prompt(prompt) == "A lovely enhanced prompt"   # no false hits
+
+
+# --- waiting for ComfyUI ---
+
+def fake_comfy(monkeypatch, frames, history):
+    """A websocket that replays `frames` (a str message, or None for a quiet poll) and a history lookup."""
+    import json
+
+    import websocket
+
+    import utils.image_gen as image_gen
+
+    frames = list(frames)
+
+    class Socket:
+        closed = False
+
+        def settimeout(self, seconds): pass
+        def connect(self, url): pass
+        def close(self): Socket.closed = True
+
+        def recv(self):
+            frame = frames.pop(0) if frames else None
+            if frame is None:
+                raise websocket.WebSocketTimeoutException()
+            return json.dumps(frame)
+
+    output = {"outputs": {"9": {"images": [{"filename": "a.png", "subfolder": "", "type": "output"}]}}}
+    monkeypatch.setattr(image_gen.websocket, "WebSocket", Socket)
+    monkeypatch.setattr(image_gen, "queue_prompt", lambda wf: {"prompt_id": "job"})
+    monkeypatch.setattr(image_gen, "get_history", lambda pid: {"job": output} if history() else {})
+    monkeypatch.setattr(image_gen, "get_image", lambda *a: b"PNG")
+    monkeypatch.setattr(image_gen, "POLL_SECONDS", 0)
+    return image_gen, Socket
+
+
+def test_a_missed_finished_message_cannot_hang_the_job(monkeypatch):
+    polls = []
+    # Only other jobs' chatter arrives; the job's history entry appears on the third look
+    image_gen, socket = fake_comfy(monkeypatch, [{"type": "status", "data": {}}, None, None],
+                                   history=lambda: polls.append(1) or len(polls) >= 3)
+    assert image_gen.run_workflow({}) == b"PNG"
+    assert socket.closed
+
+
+def test_the_finished_message_still_ends_the_wait_at_once(monkeypatch):
+    done = [{"type": "executing", "data": {"node": "7", "prompt_id": "job"}},
+            {"type": "executing", "data": {"node": None, "prompt_id": "other"}},
+            {"type": "execution_success", "data": {"prompt_id": "job"}}]
+    seen = []
+    image_gen, _ = fake_comfy(monkeypatch, done, history=lambda: seen.append(1) or len(seen) > 2)
+    assert image_gen.run_workflow({}) == b"PNG" and len(seen) == 3   # two polls said "not yet", then the fetch
+
+
+def test_a_job_comfy_never_mentions_is_given_up_on(monkeypatch):
+    image_gen, socket = fake_comfy(monkeypatch, [], history=lambda: False)
+    monkeypatch.setattr(image_gen, "GENERATION_TIMEOUT", -1)
+    assert image_gen.run_workflow({}) is None and socket.closed
