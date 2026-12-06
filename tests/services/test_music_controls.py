@@ -130,7 +130,7 @@ def test_auto_pause_isnt_saved_as_a_real_pause():
     assert snapshot(p, 9).paused is True
 
 
-# --- Resume (Cave's resume_music tool and /play-pause) ---
+# --- Resume (Cave's resume_music tool and /pause) ---
 
 def resume_setup(bot_connected=False, leftover=True):
     cog, guild, vc, p = setup_cog()

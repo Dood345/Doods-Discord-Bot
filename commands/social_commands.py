@@ -20,7 +20,7 @@ class SocialCommands(commands.Cog):
         return random.choice([key for key, p in self.config.PERSONAS.items() if p.in_rotation])
     
     async def _do_roast(self, interaction: discord.Interaction, member: discord.Member):
-        """Core roast logic, shared by /roast and /roastme"""
+        """Core roast logic"""
         # Don't roast the bot itself
         if member == self.bot.user:
             await interaction.followup.send("🤖 Nice try, but I'm unroastable. I'm made of pure digital perfection!")
@@ -42,7 +42,7 @@ class SocialCommands(commands.Cog):
         roast = self.bot.dialogue.get(character, 'roasts', fallback="{user} is... special.", user=member.mention)
         await interaction.followup.send(f"{char_info['name']}: {roast}")
 
-    @app_commands.command(name='roast', description="Roast a server member")
+    @app_commands.command(name='roast', description="Roast someone (or yourself if you name no one)")
     async def roast_member(self, interaction: discord.Interaction, member: discord.Member = None):
         """Roast a server member (or yourself if no one specified)"""
         await interaction.response.defer()
@@ -77,11 +77,6 @@ class SocialCommands(commands.Cog):
         compliment = self.bot.dialogue.get(character, 'compliments', fallback="{user} is pretty cool, I guess.", user=member.display_name)
         await interaction.followup.send(f"{char_info['name']}: {compliment}")
     
-    @app_commands.command(name='roastme', description="Roast yourself")
-    async def roast_self(self, interaction: discord.Interaction):
-        """Roast yourself, you masochist"""
-        await interaction.response.defer()
-        await self._do_roast(interaction, interaction.user)
 
 async def setup(bot):
     await bot.add_cog(SocialCommands(bot))

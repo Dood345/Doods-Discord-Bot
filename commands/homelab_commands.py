@@ -158,7 +158,7 @@ class HomeLabCommands(commands.Cog):
         select_view = MediaSelectView(options, None, None)
         await interaction.followup.send(f"🔍 Found {len(results)} results for '**{query}**'. Select one:", view=select_view)
 
-    @app_commands.command(name="dl-queue", description="View active downloads in valid *arr apps")
+    @app_commands.command(name="downloads", description="Active downloads (Sonarr, Radarr, Lidarr)")
     async def view_queue(self, interaction: discord.Interaction):
         """View active downloads across *arr apps"""
         if not await self.check_auth(interaction):

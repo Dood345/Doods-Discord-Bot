@@ -639,7 +639,7 @@ class MusicCommands(commands.Cog):
         after = f" Then picking up the {leftover} track{'s' if leftover != 1 else ''} left from earlier." if leftover else ""
         return f"🎵 Now playing **{current[1]}** by {current[2]}{more}.{after}"
 
-    @app_commands.command(name="play-tts", description="Toggle the vocal announcement system")
+    @app_commands.command(name="announcer", description="Turn the spoken song announcements on or off")
     async def toggle_tts(self, interaction: discord.Interaction) -> None:
         if not interaction.guild:
             return
@@ -899,11 +899,6 @@ class MusicCommands(commands.Cog):
         else:
             await interaction.response.send_message("The testing queue is already empty.", ephemeral=True)
 
-    @app_commands.command(name="list", description="List specific songs in the queue")
-    async def list_queue(self, interaction: discord.Interaction) -> None:
-        """Alias for queue"""
-        await self.view_queue.callback(self, interaction) # type: ignore
-
     @app_commands.command(name="stop", description="Clear queue and disconnect")
     async def stop(self, interaction: discord.Interaction) -> None:
         vc = interaction.guild.voice_client if interaction.guild else None
@@ -959,7 +954,7 @@ class MusicCommands(commands.Cog):
         # Stop current track to trigger 'after' -> 'play_next' -> sees seek_position -> seeks
         vc.stop()
 
-    @app_commands.command(name="play-pause", description="Pause or resume playback (rejoins voice to resume a left queue)")
+    @app_commands.command(name="pause", description="Pause or resume playback (rejoins voice to resume a left queue)")
     async def play_pause(self, interaction: discord.Interaction) -> None:
         state = self.toggle_pause(interaction.guild)
         if state == "resumed":

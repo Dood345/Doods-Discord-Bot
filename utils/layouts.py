@@ -236,3 +236,55 @@ def elapsed_seconds(start_time: Optional[float], pause_start: Optional[float], n
     if not start_time:
         return None
     return (pause_start or now or time.time()) - start_time
+
+
+# --- Help --------------------------------------------------------------------------
+
+def help_card(sections: Sequence[Tuple[str, str, Sequence[Tuple[str, str]]]], intro: str = "",
+              detail: bool = False) -> Card:
+    """/help. `sections` are (title, blurb, [(command mention, description)]).
+
+    The overview lists each category's commands on one line; `detail` (one category) gives a line per
+    command with what it does.
+    """
+    items: List[ui.Item] = []
+    if not detail:
+        items.append(text("## 📖 Aperture Science Field Manual" + (f"\n{clip(intro, 600)}" if intro else "")))
+    budget = 3200
+    if not detail and sum(len(n) + 1 for _, _, commands in sections for n, _ in commands) > 2800:
+        budget = 2800 // max(1, len(sections))   # too many to list in full: every group gets an equal share
+    for title, blurb, commands in sections:
+        if items:
+            items.append(separator())
+        head = f"## {title}" if detail else f"**{title}**"
+        if blurb:
+            head += f"\n{blurb}" if detail else f" · {blurb}"
+        if detail:
+            lines = [f"{name}\n-# {clip(description, 100)}" for name, description in commands]
+            body = fit_lines(lines, budget)
+        else:
+            body = _fit_words([name for name, _ in commands], budget)
+        items.append(text(f"{head}\n{body}"))
+    items.append(separator())
+    items.append(text("-# Tap a command to run it." + ("" if detail else " `/help topic:` explains one group.")))
+    return Card(*items)
+
+
+def _fit_words(words: Sequence[str], budget: int) -> str:
+    """As many whole words as fit on one line (a command mention cut in half shows as raw text), then '+N more'."""
+    out: List[str] = []
+    used = 0
+    for i, word in enumerate(words):
+        if used + len(word) + 1 > budget - 12:
+            out.append(f"+{len(words) - i} more")
+            break
+        out.append(word)
+        used += len(word) + 1
+    return " ".join(out)
+
+
+def about_card(stats: Sequence[Tuple[str, str]]) -> Card:
+    """/about: a few facts about the bot as label/value pairs."""
+    lines = [f"**{label}:** {value}" for label, value in stats]
+    return Card(text("## 🧪 Cave Johnson, Aperture Science\n" + "\n".join(lines)),
+                text("-# `/help` lists everything I can do."))

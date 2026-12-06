@@ -35,6 +35,7 @@ EXTENSIONS = [
     "commands.social_commands",
     "commands.game_commands",
     "commands.misc_commands",
+    "commands.help",
     "commands.gift_commands",
     "commands.homelab_commands",
     "commands.image_cog",

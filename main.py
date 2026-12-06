@@ -144,7 +144,7 @@ class DoodsBot(commands.Bot):
         if isinstance(error, commands.CommandNotFound):
             return  # Ignore unknown commands
         elif isinstance(error, commands.MissingRequiredArgument):
-            await ctx.send("❌ Missing required argument! Try `!help` to see how to use commands.")
+            await ctx.send("❌ Missing required argument! Try `/help` to see the commands.")
         else:
             await self.errors.report(f"!{ctx.command}", getattr(error, "original", error), str(ctx.author))
             await ctx.send("🤖 Something went wrong! The error has been logged.")

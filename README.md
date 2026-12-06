@@ -18,21 +18,16 @@ Features iconic characters from King of the Hill, South Park, and more, powered 
   - **Secure**: Sensitive commands are restricted to authorized users.
 - **🎭 9+ AI Characters**: Contextual, in-character responses (not just random quotes).
 - **🎁 Gift Registry**: Built-in wishlist system for you and your friends.
-- **🛠️ Utility Belt**: QR Code generator, Website pinger, and more.
+- **🛠️ Utility Belt**: QR code generator and more.
 
-## 🎭 Available Characters
+## 🎭 Characters
 
-| Character | Command | Specialty |
-|-----------|---------|-----------|
-| 🍖 Hank Hill | `/hank` | Propane wisdom and Texas values |
-| 🕶️ Dale Gribble | `/dale` | Conspiracy theories and paranoia |
-| 😈 Cartman | `/cartman` | Selfish demands and authoritah |
-| 🔧 Red Green | `/redgreen` | Duct tape solutions for everything |
-| 🖖 Star Trek | `/trek` | Technical sci-fi solutions |
-| 📦 Solid Snake | `/snake` | Tactical espionage expertise |
-| ⚔️ Kratos | `/kratos` | Godly rage and mythological wisdom |
-| 🔥 Dante | `/dante` | Dark poetic wisdom from hell |
-| 🤖 AI Chat | `/ai` or `@Bot` | General chat with persistent memory |
+`@mention` the bot to talk to Cave Johnson (he has tools: music, games, images, memory).
+Guest characters (Hank Hill, Dale Gribble, Cartman, Red Green, Star Trek, Solid Snake, Kratos, Dante and
+more, all defined in `content/personas.json`) answer through `/ask character:`, argue in `/debate`, and can
+take over a channel's @mentions with `/persona set`.
+
+`/help` lists every command you can use, built from the live command list.
 
 ## 🚀 Quick Setup
 

@@ -35,7 +35,9 @@ class GiftCommands(commands.Cog):
         items = await self.gift_service.get_my_claims(interaction.user.id, interaction.guild_id)
         return self._choices(items, current, lambda i: f"{i[1]} (for {self._owner_name(interaction, i[2])})")
 
-    @app_commands.command(name="gift-add", description="Add an item to your wishlist")
+    gift = app_commands.Group(name="gift", description="Wishlists your friends can secretly claim from")
+
+    @gift.command(name="add", description="Add an item to your wishlist")
     async def gift_add(self, interaction: discord.Interaction, item: str, link: str = "No Link"):
         success = await self.gift_service.add_gift(
             interaction.user.id, interaction.guild_id, item, link
@@ -45,7 +47,7 @@ class GiftCommands(commands.Cog):
         else:
             await interaction.response.send_message("❌ Failed to add gift. Please try again.", ephemeral=True)
 
-    @app_commands.command(name="gift-view", description="View a friend's wishlist")
+    @gift.command(name="view", description="View a friend's wishlist")
     async def gift_view(self, interaction: discord.Interaction, user: discord.User):
         items = await self.gift_service.get_wishlist(user.id, interaction.guild_id)
 
@@ -67,10 +69,10 @@ class GiftCommands(commands.Cog):
         if own_list:
             embed.set_footer(text="Claims are hidden from you so gifts stay a surprise.")
         else:
-            embed.set_footer(text="Use /gift-claim and pick the item by name.")
+            embed.set_footer(text="Use /gift claim and pick the item by name.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @app_commands.command(name="gift-claim", description="Mark an item as purchased (The owner won't know it was you)")
+    @gift.command(name="claim", description="Mark an item as purchased (The owner won't know it was you)")
     @app_commands.rename(item_id="item")
     @app_commands.describe(item_id="Start typing the gift's name")
     @app_commands.autocomplete(item_id=claimable_autocomplete)
@@ -80,7 +82,7 @@ class GiftCommands(commands.Cog):
         )
         await interaction.response.send_message(message, ephemeral=True)
 
-    @app_commands.command(name="gift-remove", description="Remove an item from your wishlist")
+    @gift.command(name="remove", description="Remove an item from your wishlist")
     @app_commands.rename(item_id="item")
     @app_commands.describe(item_id="Start typing the gift's name")
     @app_commands.autocomplete(item_id=own_items_autocomplete)
@@ -90,7 +92,7 @@ class GiftCommands(commands.Cog):
         )
         await interaction.response.send_message(message, ephemeral=True)
 
-    @app_commands.command(name="gift-unclaim", description="Unclaim an item you previously claimed")
+    @gift.command(name="unclaim", description="Unclaim an item you previously claimed")
     @app_commands.rename(item_id="item")
     @app_commands.describe(item_id="Start typing the gift's name")
     @app_commands.autocomplete(item_id=my_claims_autocomplete)

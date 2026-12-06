@@ -207,14 +207,14 @@
     ]
   },
   "alexjones": {
-    "conspiracy": [
-      "Folks, listen to me! {subject} {action} {object} {reason}! It's a war for your mind!"
-    ],
     "fallback": [
       "I'm a pioneer! I'm an explorer! I'm a human! And I'm coming!"
     ]
   },
   "system": {
+    "help_intro": [
+      "**@mention me** and just ask: I can queue music, pick and rate games, make or edit pictures and remember things about you. Right-click a message, then Apps, for Ask Cave, Roast and Fact-check."
+    ],
     "keyword_ai": [
       "*BEEP BOOP* I AM DEFINITELY NOT AN AI *BEEP BOOP*"
     ],
