@@ -41,6 +41,10 @@ class ImageService:
             return "cooldown"
         return None
 
+    async def is_online(self) -> bool:
+        """Whether ComfyUI answers right now (about a second at most)."""
+        return await asyncio.to_thread(is_comfy_online)
+
     async def generate(self, user_id: int, prompt: str, fail_closed: bool = False, enhance: bool = True,
                        shape: str = "square", model: str = DEFAULT_MODEL) -> ImageResult:
         """enhance=False keeps a fixed template's wording (/portrait, /poster): safety check only."""

@@ -91,6 +91,23 @@ async def test_tool_starts_background_job_and_posts_image(comfy):
     assert comfy.calls[-1] == (1216, 832, "z-image")                   # Cave draws with Z-Image, in his chosen shape
 
 
+async def test_tool_says_comfy_is_offline_instead_of_starting(comfy):
+    comfy.online = False
+    svc = ImageService(fake_ai())
+    channel = MagicMock()
+    channel.send = AsyncMock()
+    bot = SimpleNamespace(image_service=svc, dialogue=MagicMock(get=lambda *a, **k: "msg"))
+    ctx = ToolContext(bot=bot, user=SimpleNamespace(id=5, name="x"), guild=None, channel=channel)
+
+    result = await build_cave_tools().dispatch("generate_image", {"prompt": "a robot"}, ctx)
+    assert result.startswith("ERROR") and "not responding" in result
+    assert not svc._tasks and channel.send.await_count == 0             # nothing started, nothing posted
+
+    comfy.online = True                                                 # no cooldown was charged
+    assert (await build_cave_tools().dispatch("generate_image", {"prompt": "a robot"}, ctx)).startswith("STARTED")
+    await asyncio.gather(*svc._tasks)
+
+
 async def test_gpu_is_handed_to_comfy_and_back(comfy):
     ai = fake_ai()
     ai.unload_models = AsyncMock(side_effect=lambda: comfy.events.append("unload ollama"))

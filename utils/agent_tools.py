@@ -256,6 +256,10 @@ async def _queue_song(ctx: ToolContext, query: str, radio: bool = False) -> str:
         action, check=check, confirm_label="Queue it")
 
 
+IMAGES_OFFLINE = ("ERROR: the image generator (ComfyUI) is not responding right now, so nothing was started. "
+                  "Tell the user it is offline and to try again later; do not say an image is on the way.")
+
+
 async def _generate_image(ctx: ToolContext, prompt: str, shape: str = "square") -> str:
     images = getattr(ctx.bot, "image_service", None)
     if images is None or ctx.channel is None:
@@ -266,6 +270,8 @@ async def _generate_image(ctx: ToolContext, prompt: str, shape: str = "square") 
     if key := images.check_available(ctx.user.id):
         return {"busy": "ERROR: the image generator is busy with another job; try again in a minute.",
                 "cooldown": "ERROR: this user generated an image less than a minute ago; ask them to wait."}[key]
+    if not await images.is_online():
+        return IMAGES_OFFLINE
 
     channel, user_id, dialogue = ctx.channel, ctx.user.id, ctx.bot.dialogue
 
@@ -299,6 +305,8 @@ async def _edit_image(ctx: ToolContext, instruction: str) -> str:
     if key := images.check_available(ctx.user.id):
         return {"busy": "ERROR: the image generator is busy with another job; try again in a minute.",
                 "cooldown": "ERROR: this user made an image less than a minute ago; ask them to wait."}[key]
+    if not await images.is_online():
+        return IMAGES_OFFLINE
 
     channel, user_id, dialogue, attachment = ctx.channel, ctx.user.id, ctx.bot.dialogue, ctx.image
 

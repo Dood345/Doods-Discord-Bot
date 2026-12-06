@@ -233,6 +233,15 @@ async def test_tool_edits_in_the_background_and_posts_the_result(comfy):
     assert channel.send.await_args.kwargs["file"].filename == "edited.png"
 
 
+async def test_tool_says_comfy_is_offline_instead_of_starting(comfy):
+    comfy.online = False
+    svc = ImageService(fake_ai())
+    ctx, channel = tool_ctx(attachment(), svc)
+    reply = await build_cave_tools().dispatch("edit_image", {"instruction": "add a hat"}, ctx)
+    assert reply.startswith("ERROR") and "not responding" in reply
+    assert not svc._tasks and channel.send.await_count == 0
+
+
 async def test_tool_reports_refusals_and_needs_a_picture(comfy):
     svc = ImageService(fake_ai("refused"))
     ctx, channel = tool_ctx(attachment(), svc)
