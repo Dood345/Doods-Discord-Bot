@@ -235,3 +235,30 @@ async def test_answer_mention_posts_nothing_for_card_only():
     m = msg(channel, 1, "play some niko rubio")
     assert (await answer_mention(bot, m)).status == "ok"
     m.reply.assert_not_awaited()
+
+
+def dm(text, bot=False, kind=None):
+    import discord
+    return SimpleNamespace(guild=None, content=text, author=SimpleNamespace(id=1, bot=bot),
+                           type=kind or discord.MessageType.default)
+
+
+def test_every_dm_is_for_cave_except_commands_bots_and_system_messages():
+    import discord
+    from services.ai_backlog import is_dm_for_cave
+    assert is_dm_for_cave(dm("make it float in space"))
+    assert is_dm_for_cave(dm("", kind=discord.MessageType.reply))        # a picture with no text, as a reply
+    assert not is_dm_for_cave(dm("!sync"))
+    assert not is_dm_for_cave(dm("hello", bot=True))
+    assert not is_dm_for_cave(dm("", kind=discord.MessageType.pins_add))
+    server = dm("hello")
+    server.guild = SimpleNamespace(id=9)
+    assert not is_dm_for_cave(server)                                    # servers still need the @mention
+
+
+async def test_a_missed_dm_without_a_mention_is_still_answered_later(temp_db):
+    b, channel, calls = make(temp_db, [])
+    missed = msg(channel, 1, "make it float", at=NOW - 60)
+    missed.guild, missed.mentions, missed.content = None, [], "make it float"
+    await b.add(missed)
+    assert await b.drain() == 1

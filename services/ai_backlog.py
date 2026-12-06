@@ -49,6 +49,16 @@ class Pending(NamedTuple):
     attempts: int
 
 
+CHAT_TYPES = (discord.MessageType.default, discord.MessageType.reply)
+
+
+def is_dm_for_cave(message, prefix: str = "!") -> bool:
+    """A direct message is always meant for Cave: no @mention needed (prefix commands and bots aside)."""
+    return (message.guild is None and not getattr(message.author, "bot", False)
+            and getattr(message, "type", discord.MessageType.default) in CHAT_TYPES
+            and not (message.content or "").startswith(prefix))
+
+
 def mention_text(content: str, bot_id: int) -> str:
     """The message without Cave's own mention (others stay); 'Hello!' if that leaves nothing."""
     return re.sub(rf"<@!?{bot_id}>", "", content or "").strip() or "Hello!"
@@ -213,7 +223,8 @@ class AIBacklog:
                 except discord.HTTPException as e:
                     logger.warning(f"Couldn't fetch a missed message: {e}")
                     break
-                if not any(getattr(u, "id", None) == self.bot.user.id for u in getattr(message, "mentions", [])):
+                mentioned = any(getattr(u, "id", None) == self.bot.user.id for u in getattr(message, "mentions", []))
+                if not (mentioned or is_dm_for_cave(message)):
                     await self.remove(item.message_id)  # edited so it no longer asks Cave
                     continue
                 prefix = f"-# ⏰ Catching up on this from <t:{int(item.created_at)}:R>; my brain was offline.\n"

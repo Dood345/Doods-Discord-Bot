@@ -28,7 +28,7 @@ from services.homelab_service import HomelabService
 from services.image_service import ImageService
 from services.music_library import MusicLibrary
 from services.points_service import PointsService
-from services.ai_backlog import ERROR_REPLY, QUEUED_NOTE, AIBacklog, answer_mention
+from services.ai_backlog import ERROR_REPLY, QUEUED_NOTE, AIBacklog, answer_mention, is_dm_for_cave
 from services.persona_service import PersonaService
 from services.test_chamber_service import TestChamberService
 
@@ -123,8 +123,8 @@ class DoodsBot(commands.Bot):
             except Exception as e:
                 logger.warning(f"Activity points failed: {e}")
 
-        # Handle mentions (AI Chat)
-        if self.user.mentioned_in(message) and not message.mention_everyone:
+        # AI chat: an @mention in a server, or any message in a DM
+        if (self.user.mentioned_in(message) and not message.mention_everyone) or is_dm_for_cave(message):
             if self.ai_handler.is_available():
                 async def failed() -> str:
                     # Answered later, in order, once the model is back (services/ai_backlog.py)

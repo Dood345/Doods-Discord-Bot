@@ -34,7 +34,10 @@ if not os.environ.get("OLLAMA_MODEL"):
     chat_models = [m["name"] for m in tags.get("models", []) if "embed" not in m["name"]]
     if not chat_models:
         sys.exit("No chat model on the Ollama server")
-    os.environ["OLLAMA_MODEL"] = chat_models[0]
+    # Several chat models can be installed: production runs a Gemma 4 fine-tune, so prefer that family
+    gemma = sorted((m for m in chat_models if "gemma4" in m.lower()), key=lambda m: "/" not in m)
+    os.environ["OLLAMA_MODEL"] = (gemma or chat_models)[0]
+print(f"model: {os.environ['OLLAMA_MODEL']}")
 logging.disable(logging.CRITICAL)
 
 import utils.agent as agent  # noqa: E402
@@ -66,6 +69,7 @@ IMAGE_CASES = [
     ("make this look like a watercolour painting", "edit_image"),
     ("can you put a party hat on him", "edit_image"),
     ("change the background to the moon", "edit_image"),
+    ("Make it floating in space, remove the background and replace", "edit_image"),
     ("lol look at this guy", None),
 ]
 CHIT_CHAT = [("?", "A question, volunteer? Fantastic!"),
