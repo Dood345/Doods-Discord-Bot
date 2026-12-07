@@ -244,7 +244,13 @@
       "🖌️ **Generating:** *{enhanced_prompt}*\n(This may take a moment...)"
     ],
     "image_success": [
-      "🖼️ **Result for:** *{prompt}*\n**Enhanced Prompt:** *{enhanced_prompt}*"
+      "🖼️ *{prompt}*"
+    ],
+    "image_prompt_details": [
+      "**Request:** {prompt}\n**Enhanced prompt:** {enhanced_prompt}"
+    ],
+    "image_prompt_gone": [
+      "🗃️ I don't have the prompt for that one any more."
     ],
     "image_failed": [
       "⚠️ **Generation Failed:** Could not connect to ComfyUI or an error occurred."

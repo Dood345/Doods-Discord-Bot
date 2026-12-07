@@ -129,6 +129,13 @@ class DatabaseHandler:
                             (sha256 TEXT PRIMARY KEY,
                              created_at DATETIME DEFAULT CURRENT_TIMESTAMP)''')
 
+                # The prompt behind each posted picture, for its "Prompt" button
+                await conn.execute('''CREATE TABLE IF NOT EXISTS image_prompts
+                            (message_id INTEGER PRIMARY KEY,
+                             prompt TEXT,
+                             enhanced TEXT,
+                             created_at DATETIME DEFAULT CURRENT_TIMESTAMP)''')
+
                 # Facility announcements: what's been announced (never repeat), and opt-in birthdays
                 await conn.execute('''CREATE TABLE IF NOT EXISTS announced
                             (item_key TEXT PRIMARY KEY,
@@ -751,3 +758,16 @@ class DatabaseHandler:
         async with self.get_connection() as conn:
             async with conn.execute("SELECT 1 FROM generated_images WHERE sha256 = ?", (sha256,)) as cursor:
                 return await cursor.fetchone() is not None
+
+    async def add_image_prompt(self, message_id: int, prompt: str, enhanced: str):
+        async with self.get_connection() as conn:
+            await conn.execute("INSERT OR REPLACE INTO image_prompts (message_id, prompt, enhanced) VALUES (?, ?, ?)",
+                               (message_id, prompt, enhanced))
+            await conn.commit()
+
+    async def get_image_prompt(self, message_id: int):
+        """(prompt, enhanced) for a posted picture, or None."""
+        async with self.get_connection() as conn:
+            async with conn.execute("SELECT prompt, enhanced FROM image_prompts WHERE message_id = ?",
+                                    (message_id,)) as cursor:
+                return await cursor.fetchone()

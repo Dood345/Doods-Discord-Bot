@@ -9,6 +9,7 @@ import logging
 from utils.image_compose import clearance_for, id_badge, poster_caption, subject_number
 from utils.image_edit import edit_outcome_text, is_image_attachment
 from utils.image_gen import DEFAULT_MODEL, MODELS
+from utils.image_prompt import PromptButton, post_image
 from utils.layouts import clip
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,12 @@ class ImageCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.images = bot.image_service
+
+    async def cog_load(self):
+        self.bot.add_dynamic_items(PromptButton)
+
+    async def cog_unload(self):
+        self.bot.remove_dynamic_items(PromptButton)
 
     @app_commands.command(name="imagine", description="Generate an image via ComfyUI (prompt enhanced by Cave)")
     @app_commands.describe(prompt="What to draw", shape="Square (default), tall, wide or banner",
@@ -40,14 +47,9 @@ class ImageCog(commands.Cog):
             result = await self.images.generate(interaction.user.id, prompt, shape=shape, model=model)
 
             if result.status == "ok":
-                file = discord.File(io.BytesIO(result.image), filename="generated.png")
                 await status_msg.delete()
-                # The enhanced prompt runs 60-150 words: cap both echoes so the message stays under 2000 chars
-                text = self.bot.dialogue.get("system", "image_success", prompt=clip(prompt, 300),
-                                             enhanced_prompt=clip(result.enhanced_prompt or "", 1200))
-                if model != DEFAULT_MODEL:
-                    text += f"\n-# 🧪 {MODELS[model]['label']}"
-                await interaction.channel.send(text[:2000], file=file, allowed_mentions=discord.AllowedMentions.none())
+                note = f"\n-# 🧪 {MODELS[model]['label']}" if model != DEFAULT_MODEL else ""
+                await post_image(self.bot, interaction.channel, result.image, prompt, result.enhanced_prompt, note)
             elif result.status == "refused":
                 await status_msg.edit(content=self.bot.dialogue.get("system", "image_denied"))
             elif result.status in ("offline", "busy", "cooldown"):

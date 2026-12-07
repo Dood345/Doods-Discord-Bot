@@ -12,7 +12,7 @@ from utils.agent import Tool, ToolContext, ToolRegistry
 from utils.auth import is_authorized
 from utils.confirm import post_confirmation
 from utils.image_edit import edit_outcome_text
-from utils.layouts import clip
+from utils.image_prompt import post_image
 from services.printer_service import describe as describe_printer
 from utils.members import member_name
 
@@ -273,16 +273,13 @@ async def _generate_image(ctx: ToolContext, prompt: str, shape: str = "square") 
     if not await images.is_online():
         return IMAGES_OFFLINE
 
-    channel, user_id, dialogue = ctx.channel, ctx.user.id, ctx.bot.dialogue
+    channel, user_id, dialogue, bot = ctx.channel, ctx.user.id, ctx.bot.dialogue, ctx.bot
 
     async def job():
         # Chat-initiated prompts weren't typed into /imagine, so the safety filter fails closed
         result = await images.generate(user_id, prompt, fail_closed=True, shape=shape)
         if result.status == "ok":
-            text = dialogue.get("system", "image_success", prompt=clip(prompt, 300),
-                                enhanced_prompt=clip(result.enhanced_prompt or "", 1200))
-            await channel.send(text[:2000], file=discord.File(io.BytesIO(result.image), filename="generated.png"),
-                               allowed_mentions=discord.AllowedMentions.none())
+            await post_image(bot, channel, result.image, prompt, result.enhanced_prompt)
         elif result.status == "refused":
             await channel.send(dialogue.get("system", "image_denied"))
         else:
@@ -290,7 +287,8 @@ async def _generate_image(ctx: ToolContext, prompt: str, shape: str = "square") 
 
     images.run_in_background(job())
     return ("STARTED: the image is generating and will be posted in this channel in about a minute. "
-            "Tell the user it's on the way; do not describe it as finished.")
+            "Your ENTIRE reply must be one sentence of at most 15 words, in character, saying it's on the way. "
+            "Nothing after that sentence: no description of the picture, no second paragraph.")
 
 
 async def _edit_image(ctx: ToolContext, instruction: str) -> str:
@@ -322,7 +320,8 @@ async def _edit_image(ctx: ToolContext, instruction: str) -> str:
 
     images.run_in_background(job())
     return ("STARTED: the picture is being edited and the result will be posted in this channel in about a minute "
-            "(or a note saying why it couldn't be). Tell the user it's on the way; do not describe it as finished.")
+            "(or a note saying why it couldn't be). Reply with ONE short sentence saying it's on the way; "
+            "do not describe it as finished.")
 
 
 async def _remember_fact(ctx: ToolContext, fact: str) -> str:
