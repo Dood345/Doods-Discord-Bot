@@ -48,12 +48,14 @@ class Maintenance(commands.Cog):
     async def cog_load(self):
         self.nightly_backup.start()
         self.ai_catch_up.start()
+        self.ai_presence.start()
         if newest_backup_age(self.bot.db.db_path) > MAX_BACKUP_AGE:
             await self.backup_now()
 
     async def cog_unload(self):
         self.nightly_backup.cancel()
         self.ai_catch_up.cancel()
+        self.ai_presence.cancel()
 
     async def backup_now(self) -> str:
         path = await asyncio.to_thread(migrations.backup, self.bot.db.db_path, "nightly", NIGHTLY_KEEP)
@@ -81,6 +83,22 @@ class Maintenance(commands.Cog):
 
     @ai_catch_up.before_loop
     async def before_ai_catch_up(self):
+        await self.bot.wait_until_ready()
+
+
+    @tasks.loop(seconds=60)
+    async def ai_presence(self):
+        """Show Cave as idle while Ollama is unreachable (only when AI is configured at all)."""
+        ai, backlog = getattr(self.bot, "ai_handler", None), getattr(self.bot, "ai_backlog", None)
+        if ai is None or backlog is None or not ai.is_available():
+            return
+        try:
+            await self.bot.presence.set_away(not await backlog.ollama_up())
+        except Exception as e:
+            logger.debug(f"Presence update failed: {e}")
+
+    @ai_presence.before_loop
+    async def before_ai_presence(self):
         await self.bot.wait_until_ready()
 
 

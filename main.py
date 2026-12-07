@@ -22,6 +22,7 @@ from utils.error_reporting import ErrorReporter, handle_app_command_error
 from utils.config_report import log_report as log_config_report
 from commands.maintenance import write_ready_marker
 from utils.hot_reload import EXTENSIONS, Reload
+from utils.presence import AwayPresence
 from services.gift_service import GiftService
 from services.game_service import GameService
 from services.homelab_service import HomelabService
@@ -72,6 +73,7 @@ class DoodsBot(commands.Bot):
         
         self.ai_handler = AIHandler(self.db, self)
         self.image_service = ImageService(self.ai_handler)
+        self.presence = AwayPresence(super().change_presence)   # idle while the AI brain is unreachable
         self.reaction_handler = ReactionHandler(self.dialogue)
         
         # User conversation histories for AI
@@ -107,6 +109,9 @@ class DoodsBot(commands.Bot):
         
         # NOTE: Auto-sync logic removed. Use !sync . to sync.
     
+    async def change_presence(self, *, activity=None, status=None):
+        await self.presence.change(activity=activity, status=status)
+
     async def on_message(self, message):
         """Handle all messages"""
         if message.author == self.user:
