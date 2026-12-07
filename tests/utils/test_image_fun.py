@@ -53,6 +53,7 @@ async def test_portrait_prompt_has_no_personal_info():
     target = SimpleNamespace(id=42, display_name="GLaDOS")
     await ImageCog.portrait.callback(c, i, target)
     prompt = images.generate.call_args.args[1]
+    assert images.generate.call_args.kwargs["model"] == "z-image"   # the templates stay on the model they were tuned on
     assert "GLaDOS" not in prompt and "42" not in prompt
     assert i.channel.send.call_args.kwargs["file"].filename == "badge.png"
 

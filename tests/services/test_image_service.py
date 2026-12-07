@@ -88,7 +88,7 @@ async def test_tool_starts_background_job_and_posts_image(comfy):
     ctx.user = SimpleNamespace(id=6, name="y")
     await build_cave_tools().dispatch("generate_image", {"prompt": "a lighthouse", "shape": "wide"}, ctx)
     await asyncio.gather(*svc._tasks)
-    assert comfy.calls[-1] == (1216, 832, "z-image")                   # Cave draws with Z-Image, in his chosen shape
+    assert comfy.calls[-1] == (1216, 832, "krea2")                     # Cave draws with the default model, in his chosen shape
 
 
 async def test_tool_says_comfy_is_offline_instead_of_starting(comfy):
@@ -128,7 +128,7 @@ async def test_shape_model_and_template_mode_reach_comfy(comfy):
     assert comfy.calls[-1] == (832, 1216, "flux2-klein")
     assert ai.enhance_image_prompt.call_args.kwargs["enhance"] is True
     await svc.generate(2, "poster template", enhance=False, shape="nonsense", model="nope")
-    assert comfy.calls[-1] == (1024, 1024, "z-image")                  # unknown values fall back to defaults
+    assert comfy.calls[-1] == (1024, 1024, "krea2")                    # unknown values fall back to defaults
     assert ai.enhance_image_prompt.call_args.kwargs["enhance"] is False
 
 

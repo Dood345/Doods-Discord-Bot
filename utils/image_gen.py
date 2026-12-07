@@ -28,11 +28,12 @@ MODELS = {
     # Experimental: FLUX.3 [klein] distilled int8 (gated repo black-forest-labs/flux-3-image-klein-comfy, 16 steps)
     "flux3-klein": {"workflow": "utils/image_flux3_klein.json", "prompt": ("4", "text"),
                     "seed": ("7", "seed"), "size": ["6"], "label": "FLUX.3 klein (experimental)"},
-    # Experimental: Krea 2 Turbo 12B int8 (Comfy-Org/Krea-2, 8 steps); shares FLUX.3's Qwen3-VL encoder. Needs the 16 GB card
+    # Krea 2 Turbo 12B int8 (Comfy-Org/Krea-2, 8 steps); shares FLUX.3's Qwen3-VL encoder. Needs the 16 GB card
     "krea2": {"workflow": "utils/image_krea2_turbo.json", "prompt": ("4", "text"),
-              "seed": ("7", "seed"), "size": ["6"], "label": "Krea 2 Turbo (experimental)"},
+              "seed": ("7", "seed"), "size": ["6"], "label": "Krea 2 Turbo"},
 }
-DEFAULT_MODEL = "z-image"
+DEFAULT_MODEL = "krea2"       # /imagine and Cave's own pictures (the owner preferred it in side-by-side tests)
+TEMPLATE_MODEL = "z-image"    # /portrait and /poster: their fixed prompts were tuned on Z-Image
 # Editing an attached picture: FLUX.3 klein with the image as a reference (official edit graph; it kept faces
 # closer to the input than FLUX.2 klein in tests). The input is scaled to ~1 MP, aspect ratio kept
 EDIT = {"workflow": "utils/image_flux3_klein_edit.json", "prompt": ("4", "text"), "image": ("20", "image"),

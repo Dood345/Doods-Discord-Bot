@@ -7,7 +7,7 @@ import logging
 
 from utils.image_compose import clearance_for, id_badge, poster_caption, subject_number
 from utils.image_edit import edit_outcome_text, is_image_attachment
-from utils.image_gen import DEFAULT_MODEL, MODELS
+from utils.image_gen import DEFAULT_MODEL, MODELS, TEMPLATE_MODEL
 from utils.image_prompt import DeleteButton, PromptButton, post_image, post_owned
 from utils.layouts import clip
 
@@ -26,7 +26,7 @@ class ImageCog(commands.Cog):
 
     @app_commands.command(name="imagine", description="Generate an image via ComfyUI (prompt enhanced by Cave)")
     @app_commands.describe(prompt="What to draw", shape="Square (default), tall, wide or banner",
-                           model="Z-Image Turbo (default) or the experimental FLUX.2 klein")
+                           model="Krea 2 Turbo (default), the faster Z-Image Turbo, or an experimental FLUX klein")
     @app_commands.choices(
         shape=[app_commands.Choice(name=n.capitalize(), value=n) for n in ("square", "tall", "wide", "banner")],
         model=[app_commands.Choice(name=spec["label"], value=key) for key, spec in MODELS.items()])
@@ -101,7 +101,8 @@ class ImageCog(commands.Cog):
             self.bot.dialogue.get("system", "image_processing", prompt=clip(prompt, 300)), wait=True)
         try:
             # Fixed templates keep their wording: the enhancer would move the framing (safety check still runs)
-            result = await self.images.generate(interaction.user.id, prompt, enhance=False, shape=shape)
+            result = await self.images.generate(interaction.user.id, prompt, enhance=False, shape=shape,
+                                                 model=TEMPLATE_MODEL)
             if result.status != "ok":
                 key = {"refused": "image_denied"}.get(result.status, f"image_{result.status}")
                 await status_msg.edit(content=self.bot.dialogue.get("system", key))
