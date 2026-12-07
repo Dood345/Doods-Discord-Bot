@@ -31,7 +31,7 @@ async def test_menus_register_with_the_tree():
     cog = ContextMenus(b)
     await cog.cog_load()
     names = [c.args[0].name for c in b.tree.add_command.call_args_list]
-    assert names == ["Ask Cave about this", "Roast this", "Fact-check (Dale edition)"]
+    assert names == ["Ask Cave about this", "Roast this", "Fact-check (Dale edition)", "Remove Cave's message"]
 
 
 async def test_ask_cave_quotes_the_message_as_context():

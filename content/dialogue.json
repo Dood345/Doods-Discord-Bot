@@ -249,6 +249,21 @@
     "image_prompt_details": [
       "**Request:** {prompt}\n**Enhanced prompt:** {enhanced_prompt}"
     ],
+    "delete_forgotten": [
+      "🗑️ Removed, and I've forgotten that exchange."
+    ],
+    "delete_deleted": [
+      "🗑️ Removed."
+    ],
+    "delete_denied": [
+      "🚫 Only the person that was for, or someone who can manage messages, can remove it."
+    ],
+    "delete_not_mine": [
+      "🚫 I can only remove my own messages."
+    ],
+    "delete_failed": [
+      "⚠️ I couldn't remove that one."
+    ],
     "image_prompt_gone": [
       "🗃️ I don't have the prompt for that one any more."
     ],

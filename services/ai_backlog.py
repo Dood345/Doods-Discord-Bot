@@ -20,6 +20,7 @@ import aiohttp
 import discord
 
 from config import BotConfig
+from services import message_removal
 from utils.ai_handler import CARD_ONLY
 from utils.image_edit import find_image
 from utils.members import find_member
@@ -95,6 +96,7 @@ async def answer_mention(bot, message, *, on_fail: Optional[Callable[[], Awaitab
     if persona:
         prefix = f"{prefix}**{personas.label(persona)}:** "
     streamer = ReplyStreamer(message, prefix=prefix)
+    saved = {}   # get_chat_response puts the memory rows of this exchange here
     reply_context = await reply_context_for(message)
     image = await find_image(message)  # attached here, or on the message being replied to
     # Decided with no await before get_chat_response claims the user, so it can't change in between
@@ -106,7 +108,7 @@ async def answer_mention(bot, message, *, on_fail: Optional[Callable[[], Awaitab
             message.author.id, mention_text(message.content, bot.user.id), guild_id,
             reply_context=reply_context, user=user or message.author, guild=message.guild,
             channel=message.channel, on_text=streamer.update, late_since=late_since, card_only_ok=True,
-            persona=persona, image=image)
+            persona=persona, image=image, saved=saved)
     if response == CARD_ONLY:
         if streamer.reply is not None:  # text that streamed before the card went up
             try:
@@ -116,9 +118,12 @@ async def answer_mention(bot, message, *, on_fail: Optional[Callable[[], Awaitab
         return Outcome("ok", response)
     if response:
         await streamer.finish(response)
+        # Whose reply this is, and the memory rows behind it, so they can remove it later
+        await message_removal.remember(bot, streamer.reply, message.author.id, saved.get("exchange"))
         return Outcome("cooldown" if cooling else "ok", response)
     if on_fail:
         await streamer.finish(await on_fail())
+        await message_removal.remember(bot, streamer.reply, message.author.id)
     elif streamer.reply is not None:
         try:
             await streamer.reply.delete()  # a half-streamed catch-up reply that then failed

@@ -129,6 +129,14 @@ class DatabaseHandler:
                             (sha256 TEXT PRIMARY KEY,
                              created_at DATETIME DEFAULT CURRENT_TIMESTAMP)''')
 
+                # Who each removable message of Cave's was for, and the memory rows behind a chat reply
+                await conn.execute('''CREATE TABLE IF NOT EXISTS bot_messages
+                            (message_id INTEGER PRIMARY KEY,
+                             user_id INTEGER,
+                             user_history_id INTEGER,
+                             model_history_id INTEGER,
+                             created_at DATETIME DEFAULT CURRENT_TIMESTAMP)''')
+
                 # The prompt behind each posted picture, for its "Prompt" button
                 await conn.execute('''CREATE TABLE IF NOT EXISTS image_prompts
                             (message_id INTEGER PRIMARY KEY,
@@ -418,9 +426,11 @@ class DatabaseHandler:
     async def add_ai_message(self, user_id: int, guild_id: int, role: str, content: str, persona: Optional[str] = None):
         try:
             async with self.get_connection() as conn:
-                await conn.execute("INSERT INTO ai_history (user_id, guild_id, role, content, persona) VALUES (?, ?, ?, ?, ?)",
-                                   (user_id, guild_id, role, content, persona))
+                cursor = await conn.execute(
+                    "INSERT INTO ai_history (user_id, guild_id, role, content, persona) VALUES (?, ?, ?, ?, ?)",
+                    (user_id, guild_id, role, content, persona))
                 await conn.commit()
+                return cursor.lastrowid   # so a reply can be tied to its memory rows (see bot_messages)
         except Exception as e:
             logger.error(f"Failed to add AI message: {e}")
 
@@ -771,3 +781,35 @@ class DatabaseHandler:
             async with conn.execute("SELECT prompt, enhanced FROM image_prompts WHERE message_id = ?",
                                     (message_id,)) as cursor:
                 return await cursor.fetchone()
+
+    async def add_bot_message(self, message_id: int, user_id: int, user_history_id: Optional[int] = None,
+                              model_history_id: Optional[int] = None):
+        async with self.get_connection() as conn:
+            await conn.execute("INSERT OR REPLACE INTO bot_messages (message_id, user_id, user_history_id, "
+                               "model_history_id) VALUES (?, ?, ?, ?)",
+                               (message_id, user_id, user_history_id, model_history_id))
+            await conn.commit()
+
+    async def get_bot_message(self, message_id: int):
+        """(user_id, user_history_id, model_history_id) for one of Cave's messages, or None."""
+        async with self.get_connection() as conn:
+            async with conn.execute("SELECT user_id, user_history_id, model_history_id FROM bot_messages "
+                                    "WHERE message_id = ?", (message_id,)) as cursor:
+                return await cursor.fetchone()
+
+    async def delete_bot_message(self, message_id: int):
+        async with self.get_connection() as conn:
+            await conn.execute("DELETE FROM bot_messages WHERE message_id = ?", (message_id,))
+            await conn.execute("DELETE FROM image_prompts WHERE message_id = ?", (message_id,))
+            await conn.commit()
+
+    async def forget_exchange(self, user_id: int, user_history_id: int, model_history_id: Optional[int]) -> bool:
+        """Delete one chat exchange (and its recall embedding) from a user's memory; True if anything went."""
+        ids = [i for i in (user_history_id, model_history_id) if i]
+        async with self.get_connection() as conn:
+            marks = ",".join("?" * len(ids))
+            cursor = await conn.execute(f"DELETE FROM ai_history WHERE user_id = ? AND id IN ({marks})", (user_id, *ids))
+            await conn.execute("DELETE FROM ai_embeddings WHERE user_id = ? AND history_id = ?",
+                               (user_id, user_history_id))
+            await conn.commit()
+            return cursor.rowcount > 0

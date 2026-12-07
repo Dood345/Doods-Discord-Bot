@@ -41,6 +41,6 @@ class ReplyStreamer:
     async def finish(self, text: str):
         final = self._fit(text, cursor=False)
         if self.reply is None:
-            await self.message.reply(final)
+            self.reply = await self.message.reply(final)
         else:
             await self.reply.edit(content=final)

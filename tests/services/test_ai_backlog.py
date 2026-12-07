@@ -262,3 +262,23 @@ async def test_a_missed_dm_without_a_mention_is_still_answered_later(temp_db):
     missed.guild, missed.mentions, missed.content = None, [], "make it float"
     await b.add(missed)
     assert await b.drain() == 1
+
+
+async def test_a_reply_is_tied_to_its_asker_and_memory_rows_so_they_can_remove_it(temp_db):
+    b, channel, _ = make(temp_db, [])
+    b.bot.db = temp_db
+
+    async def chat(user_id, text, guild_id, **kw):
+        kw["saved"]["exchange"] = (11, 12)                           # what get_chat_response saves, per call
+        return "Science!"
+    b.bot.ai_handler.get_chat_response = chat
+    m = msg(channel, 1, "hi")
+    m.reply = AsyncMock(return_value=SimpleNamespace(id=555))
+    assert (await answer_mention(b.bot, m)).status == "ok"
+    assert await temp_db.get_bot_message(555) == (1, 11, 12)
+
+    failing = msg(channel, 2, "hi again")                            # the error reply is theirs to remove too
+    failing.reply = AsyncMock(return_value=SimpleNamespace(id=556))
+    b.bot.ai_handler.get_chat_response = AsyncMock(return_value=None)
+    await answer_mention(b.bot, failing, on_fail=AsyncMock(return_value="oops"))
+    assert await temp_db.get_bot_message(556) == (1, None, None)

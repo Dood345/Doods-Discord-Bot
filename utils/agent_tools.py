@@ -3,7 +3,6 @@
 Tool output is read back to the user in a (possibly public) channel: never include IPs, hostnames or keys.
 """
 
-import io
 import logging
 
 import discord
@@ -12,7 +11,7 @@ from utils.agent import Tool, ToolContext, ToolRegistry
 from utils.auth import is_authorized
 from utils.confirm import post_confirmation
 from utils.image_edit import edit_outcome_text
-from utils.image_prompt import post_image
+from utils.image_prompt import post_image, post_owned
 from services.printer_service import describe as describe_printer
 from utils.members import member_name
 
@@ -279,7 +278,7 @@ async def _generate_image(ctx: ToolContext, prompt: str, shape: str = "square") 
         # Chat-initiated prompts weren't typed into /imagine, so the safety filter fails closed
         result = await images.generate(user_id, prompt, fail_closed=True, shape=shape)
         if result.status == "ok":
-            await post_image(bot, channel, result.image, prompt, result.enhanced_prompt)
+            await post_image(bot, channel, result.image, prompt, result.enhanced_prompt, user_id=user_id)
         elif result.status == "refused":
             await channel.send(dialogue.get("system", "image_denied"))
         else:
@@ -306,14 +305,16 @@ async def _edit_image(ctx: ToolContext, instruction: str) -> str:
     if not await images.is_online():
         return IMAGES_OFFLINE
 
-    channel, user_id, dialogue, attachment = ctx.channel, ctx.user.id, ctx.bot.dialogue, ctx.image
+    channel, user_id, dialogue, attachment, bot = ctx.channel, ctx.user.id, ctx.bot.dialogue, ctx.image, ctx.bot
 
     async def job():
         try:
             result = await images.edit(user_id, instruction, attachment)
             text = edit_outcome_text(dialogue, result, instruction)
-            file = discord.File(io.BytesIO(result.image), filename="edited.png") if result.status == "ok" else None
-            await channel.send(text[:2000], file=file, allowed_mentions=discord.AllowedMentions.none())
+            if result.status == "ok":
+                await post_owned(bot, channel, user_id, text, result.image, "edited.png")
+            else:
+                await channel.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
         except Exception as e:
             logger.error(f"Image edit job failed: {e!r}")
             await channel.send(dialogue.get("system", "image_error", error=type(e).__name__))

@@ -1,5 +1,4 @@
 import asyncio
-import io
 import random
 import discord
 from discord.ext import commands
@@ -9,7 +8,7 @@ import logging
 from utils.image_compose import clearance_for, id_badge, poster_caption, subject_number
 from utils.image_edit import edit_outcome_text, is_image_attachment
 from utils.image_gen import DEFAULT_MODEL, MODELS
-from utils.image_prompt import PromptButton, post_image
+from utils.image_prompt import DeleteButton, PromptButton, post_image, post_owned
 from utils.layouts import clip
 
 logger = logging.getLogger(__name__)
@@ -20,10 +19,10 @@ class ImageCog(commands.Cog):
         self.images = bot.image_service
 
     async def cog_load(self):
-        self.bot.add_dynamic_items(PromptButton)
+        self.bot.add_dynamic_items(PromptButton, DeleteButton)
 
     async def cog_unload(self):
-        self.bot.remove_dynamic_items(PromptButton)
+        self.bot.remove_dynamic_items(PromptButton, DeleteButton)
 
     @app_commands.command(name="imagine", description="Generate an image via ComfyUI (prompt enhanced by Cave)")
     @app_commands.describe(prompt="What to draw", shape="Square (default), tall, wide or banner",
@@ -49,7 +48,8 @@ class ImageCog(commands.Cog):
             if result.status == "ok":
                 await status_msg.delete()
                 note = f"\n-# 🧪 {MODELS[model]['label']}" if model != DEFAULT_MODEL else ""
-                await post_image(self.bot, interaction.channel, result.image, prompt, result.enhanced_prompt, note)
+                await post_image(self.bot, interaction.channel, result.image, prompt, result.enhanced_prompt, note,
+                                 user_id=interaction.user.id)
             elif result.status == "refused":
                 await status_msg.edit(content=self.bot.dialogue.get("system", "image_denied"))
             elif result.status in ("offline", "busy", "cooldown"):
@@ -81,8 +81,7 @@ class ImageCog(commands.Cog):
             text = edit_outcome_text(dialogue, result, instruction)
             if result.status == "ok":
                 await status_msg.delete()
-                await interaction.channel.send(text[:2000], file=discord.File(io.BytesIO(result.image), filename="edited.png"),
-                                               allowed_mentions=discord.AllowedMentions.none())
+                await post_owned(self.bot, interaction.channel, interaction.user.id, text, result.image, "edited.png")
             else:
                 await status_msg.edit(content=text)
         except Exception as e:
@@ -110,8 +109,7 @@ class ImageCog(commands.Cog):
             image = await compose(result.image)
             await self.images.remember(image)
             await status_msg.delete()
-            await interaction.channel.send(caption, file=discord.File(io.BytesIO(image), filename=filename),
-                                           allowed_mentions=discord.AllowedMentions.none())
+            await post_owned(self.bot, interaction.channel, interaction.user.id, caption, image, filename)
         except Exception as e:
             logger.error(f"Image fun error: {e}")
             await status_msg.edit(content=self.bot.dialogue.get("system", "image_error", error=type(e).__name__))

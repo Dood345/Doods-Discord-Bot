@@ -11,6 +11,7 @@ import logging
 import discord
 from discord import ui
 
+from services import message_removal
 from utils.layouts import clip
 
 logger = logging.getLogger(__name__)
@@ -42,13 +43,43 @@ class PromptButton(ui.DynamicItem[ui.Button], template=r"imgprompt"):
                                                 allowed_mentions=discord.AllowedMentions.none())
 
 
+class DeleteButton(ui.DynamicItem[ui.Button], template=r"botdel"):
+    """Removes the picture it sits under, for the person who asked for it or a manager."""
+
+    def __init__(self):
+        super().__init__(ui.Button(label="Remove", emoji="🗑️", style=discord.ButtonStyle.secondary,
+                                   custom_id="botdel"))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls()
+
+    async def callback(self, interaction: discord.Interaction):
+        await message_removal.remove_for(interaction, interaction.message)
+
+
 def prompt_view() -> ui.View:
     view = ui.View(timeout=None)
     view.add_item(PromptButton())
+    view.add_item(DeleteButton())
     return view
 
 
-async def post_image(bot, channel, image: bytes, prompt: str, enhanced: str = "", note: str = ""):
+def delete_view() -> ui.View:
+    view = ui.View(timeout=None)
+    view.add_item(DeleteButton())
+    return view
+
+
+async def post_owned(bot, channel, user_id, text: str, image: bytes, filename: str):
+    """Send a picture with just the Remove button (edits, badges, posters) and record who it's for."""
+    message = await channel.send(text[:2000], file=discord.File(io.BytesIO(image), filename=filename),
+                                 view=delete_view(), allowed_mentions=discord.AllowedMentions.none())
+    await message_removal.remember(bot, message, user_id)
+    return message
+
+
+async def post_image(bot, channel, image: bytes, prompt: str, enhanced: str = "", note: str = "", user_id=None):
     """Send the picture with a short caption and the Prompt button, and remember the prompt for the button."""
     caption = bot.dialogue.get("system", "image_success", fallback=CAPTION_FALLBACK,
                                prompt=clip(prompt, CAPTION_CHARS)) + note
@@ -60,4 +91,6 @@ async def post_image(bot, channel, image: bytes, prompt: str, enhanced: str = ""
             await db.add_image_prompt(message.id, prompt, enhanced or "")
         except Exception as e:
             logger.warning(f"Couldn't store an image prompt: {e!r}")
+    if user_id is not None:
+        await message_removal.remember(bot, message, user_id)
     return message

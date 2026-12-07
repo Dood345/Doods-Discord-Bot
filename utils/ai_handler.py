@@ -349,7 +349,8 @@ UPDATED SUMMARY:"""
     async def get_chat_response(self, user_id: int, message: str, guild_id: int = None, reply_context: str = None,
                                 user=None, guild=None, channel=None, on_text=None,
                                 late_since: Optional[str] = None, card_only_ok: bool = False,
-                                persona: Optional[str] = None, image=None) -> Optional[str]:
+                                persona: Optional[str] = None, image=None,
+                                saved: Optional[dict] = None) -> Optional[str]:
         """Chat with Cave: persistent per-user memory, server awareness, and live tools.
 
         `user` must be the real Discord author; it decides which tools Cave may use.
@@ -506,8 +507,10 @@ UPDATED SUMMARY:"""
             if not response_text:
                 return None
 
-            await self.db.add_ai_message(user_id, guild_id, "user", message, persona=persona)
-            await self.db.add_ai_message(user_id, guild_id, "model", response_text, persona=persona)
+            asked = await self.db.add_ai_message(user_id, guild_id, "user", message, persona=persona)
+            said = await self.db.add_ai_message(user_id, guild_id, "model", response_text, persona=persona)
+            if saved is not None and isinstance(asked, int) and isinstance(said, int):
+                saved["exchange"] = (asked, said)   # per call, so overlapping chats can't swap rows
             # Fold older chat into the rolling summary and recall index off the response path
             task = asyncio.create_task(self._background_memory(user_id, persona))
             self._bg_tasks.add(task)

@@ -18,7 +18,7 @@ async def test_the_channel_gets_a_short_caption_and_the_button_shows_the_rest_pr
     caption, kwargs = channel.send.await_args.args[0], channel.send.await_args.kwargs
     assert len(caption) < 140 and "Enhanced" not in caption and "\n" not in caption
     assert kwargs["file"].filename == "generated.png" and kwargs["allowed_mentions"].everyone is False
-    assert [item.custom_id for item in kwargs["view"].children] == ["imgprompt"]
+    assert [item.custom_id for item in kwargs["view"].children] == ["imgprompt", "botdel"]
     assert kwargs["view"].timeout is None                          # survives restarts
 
     click = SimpleNamespace(client=bot, message=SimpleNamespace(id=77),

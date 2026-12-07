@@ -257,7 +257,7 @@ async def test_tool_reports_refusals_and_needs_a_picture(comfy):
     ctx, channel = tool_ctx(attachment(), svc)
     await build_cave_tools().dispatch("edit_image", {"instruction": "add a hat"}, ctx)
     await asyncio.gather(*svc._tasks)
-    assert "under 18" in channel.send.await_args.args[0] and channel.send.await_args.kwargs["file"] is None
+    assert "under 18" in channel.send.await_args.args[0] and "file" not in channel.send.await_args.kwargs
     ctx, channel = tool_ctx(None, svc)
     assert "no picture" in await build_cave_tools().dispatch("edit_image", {"instruction": "add a hat"}, ctx)
 

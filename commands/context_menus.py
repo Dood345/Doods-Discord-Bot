@@ -7,6 +7,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from services import message_removal
+
 logger = logging.getLogger(__name__)
 
 MAX_QUOTE = 1500
@@ -38,6 +40,7 @@ class ContextMenus(commands.Cog):
             app_commands.ContextMenu(name="Ask Cave about this", callback=self.ask_cave),
             app_commands.ContextMenu(name="Roast this", callback=self.roast_this),
             app_commands.ContextMenu(name="Fact-check (Dale edition)", callback=self.fact_check),
+            app_commands.ContextMenu(name="Remove Cave's message", callback=self.remove_message),
         ]
 
     async def cog_load(self):
@@ -56,6 +59,10 @@ class ContextMenus(commands.Cog):
             await interaction.response.send_message("🤷 There's nothing in that message for me to read.", ephemeral=True)
             return False
         return True
+
+    async def remove_message(self, interaction: discord.Interaction, message: discord.Message):
+        """Delete one of Cave's messages for the person it was for (their memory of it too) or a manager."""
+        await message_removal.remove_for(interaction, message)
 
     # --- Ask Cave ---
 
