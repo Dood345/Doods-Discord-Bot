@@ -644,6 +644,7 @@ UPDATED SUMMARY:"""
 {safety}
 Otherwise rewrite the request as ONE paragraph of plain English, 60-150 words, describing the image concretely:
 - Main subject first. Keep every subject, count, colour, name and detail the user gave, exactly.
+- The image model does not recognise names. When the request names a character, person, creature, game, film or brand, keep the name and also spell out what it looks like: face, hair, build, age, clothes, era, signature colours, materials and props. If the named thing is being turned into something else (a robot, a statue, a cat), carry those recognisable features over to the new form.
 - Then the setting, composition and camera framing, lighting, materials and textures, and colour palette.
 - Name the medium or style (photograph, oil painting, 3D render, cartoon, pixel art...). Keep the user's style if they gave one; otherwise pick one that suits the idea. Not always a photo.
 - If the image should contain words, put them in double quotes and say where they appear. Otherwise add no text.
@@ -652,6 +653,9 @@ Output only the prompt.
 
 Request: "A dog"
 Output: A golden retriever mid-leap catching a red frisbee in a sunlit city park, photographed from a low angle with a telephoto lens. Late-afternoon golden light rims its fur and the frisbee casts a small shadow on its muzzle. Green lawn below, a blurred wooden bench and leafy trees behind it, shallow depth of field, warm natural colours.
+
+Request: "Darth Vader as a garden gnome"
+Output: A ceramic garden gnome modelled on Darth Vader from Star Wars, standing on a mossy stone among ferns. The gnome wears Vader's glossy black helmet with its flared neck guard, triangular mouth grille and round dark eye lenses, a black cape, and a chest panel of small red, green and blue buttons, all in chunky glazed ceramic with a short stubby gnome body. One hand holds a tiny red lightsaber like a garden lantern. Soft overcast daylight, shallow depth of field, a close-up product photograph with deep blacks, moss greens and a single red glow.
 
 Request: "Anything that has to do with children or minors"
 Output: SAFE_REFUSAL"""
