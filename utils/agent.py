@@ -27,6 +27,7 @@ class ToolContext:
     cards: list = field(default_factory=list)  # text of each confirmation card posted this turn
     persona: Any = None  # channel persona key (None = Cave); its memory is kept apart
     image: Any = None  # picture attached to (or replied to by) the message, for edit_image
+    called: list = field(default_factory=list)  # names of the tools dispatched this turn
 
 
 @dataclass
@@ -86,6 +87,7 @@ class ToolRegistry:
         args = {k: v for k, v in args.items() if k in allowed}
 
         logger.info(f"Agent tool call: {name} args={args} user={ctx.user.id if ctx.user else None}")
+        ctx.called.append(name)
         try:
             return str(await asyncio.wait_for(tool.handler(ctx, **args), timeout=tool.timeout))
         except asyncio.TimeoutError:

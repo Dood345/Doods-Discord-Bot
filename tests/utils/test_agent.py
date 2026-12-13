@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -170,3 +171,51 @@ async def test_cooldown_blocks_rapid_messages(temp_db):
     assert await handler.get_chat_response(1, "a", user=OWNER) == "first"
     second = await handler.get_chat_response(1, "b", user=OWNER)
     assert second != "first" and "experiment" in second.lower()
+
+
+async def test_plain_fallback_is_told_it_has_no_tools(temp_db, mocker):
+    handler = make_handler(temp_db, fake_bot(temp_db))
+    mocker.patch("utils.ai_handler.run_agent", AsyncMock(side_effect=RuntimeError("boom")))
+    handler._chat = scripted_chat({"content": "That didn't go through."})
+
+    await handler.get_chat_response(1, "make me a pirate", guild_id=99, user=OWNER, guild=GUILD)
+
+    last = handler._chat.calls[0]["messages"][-1]
+    assert last["role"] == "user" and "make me a pirate" in last["content"]
+    assert "your tools failed" in last["content"] and "CANNOT" in last["content"]
+
+
+async def test_timeout_before_any_tool_retries_with_tools(temp_db, mocker):
+    handler = make_handler(temp_db, fake_bot(temp_db))
+    agent = AsyncMock(side_effect=[asyncio.TimeoutError(), "On it."])
+    mocker.patch("utils.ai_handler.run_agent", agent)
+    handler._chat = scripted_chat()
+
+    response = await handler.get_chat_response(1, "make me a pirate", guild_id=99, user=OWNER, guild=GUILD)
+
+    assert response == "On it."
+    assert agent.await_count == 2
+    assert handler._chat.calls == []  # never fell back to the tool-less call
+
+
+async def test_timeout_after_a_tool_ran_is_not_retried(temp_db, mocker):
+    handler = make_handler(temp_db, fake_bot(temp_db))
+
+    async def ran_a_tool(chat, messages, tools, ctx):
+        ctx.called.append("queue_song")
+        raise asyncio.TimeoutError()
+    agent = AsyncMock(side_effect=ran_a_tool)
+    mocker.patch("utils.ai_handler.run_agent", agent)
+    handler._chat = scripted_chat({"content": "Something jammed."})
+
+    response = await handler.get_chat_response(1, "play a song", guild_id=99, user=OWNER, guild=GUILD)
+
+    assert response == "Something jammed."
+    assert agent.await_count == 1
+
+
+async def test_dispatch_records_which_tools_ran(temp_db):
+    registry = ToolRegistry([Tool("ping", "pings", AsyncMock(return_value="pong"))])
+    ctx = ToolContext(bot=None, user=OWNER)
+    assert await registry.dispatch("ping", {}, ctx) == "pong"
+    assert ctx.called == ["ping"]

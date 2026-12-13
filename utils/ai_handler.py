@@ -26,6 +26,13 @@ STALE_TOOLS = {"skip_song", "resume_music", "generate_image", "edit_image"}  # a
 MINOR_WORDS = re.compile(r"\b(child|children|childs?|kids?|kiddos?|minors?|teens?|teenaged?|teenagers?|toddlers?|"
                          r"infants?|preteens?|pre-teens?|underage|under-age|schoolgirls?|schoolboys?|loli|shota|"
                          r"(1[0-7]|[1-9])[- ]?(yo|years?[- ]old))\b", re.IGNORECASE)
+# Added to the user's message when the tool loop failed and the reply comes from a plain chat call
+TOOLS_DOWN_NOTE = ("\n\n[System note: your tools failed for this one reply. Right now you CANNOT play, queue or skip "
+                   "music, make or edit pictures, add or rate games, request media, or look anything up. Do NOT say "
+                   "you are doing, starting or will do any of those, and do not describe a result. If the message asks "
+                   "for one of them, say in one or two sentences, in character, that it didn't go through and to ask "
+                   "again in a minute. Otherwise just answer normally.]")
+
 # Backstop for the model's own "is this edit sexual?" answer when the picture is a photo of a person
 SEXUAL_EDIT_WORDS = re.compile(r"\b(nude|nudes|naked|nudity|undress\w*|unclothed|strip(ped|ping)?|topless|bottomless|"
                                r"lingerie|underwear|bikini|nsfw|sexy|sexual\w*|porn\w*|erotic\w*|boobs?|breasts?|"
@@ -497,9 +504,21 @@ UPDATED SUMMARY:"""
                 chat = (lambda m, t: self._chat(m, t, on_text=stream)) if on_text else self._chat
                 response_text = await run_agent(chat, messages, self.tools, ctx)
             except Exception as e:
-                # Tools or the loop failed: still answer, just without live data
-                logger.error(f"Agent loop failed, falling back to plain chat: {e}")
-                response_text = ((await self._chat(base_messages)).get("content") or "").strip()
+                logger.error(f"Agent loop failed: {e!r}")
+                response_text = ""
+                if isinstance(e, asyncio.TimeoutError) and not ctx.called:
+                    # Usually a cold model (first chat after the Ollama PC starts took > 90 s). It's loaded
+                    # now, and no tool ran, so one more try with tools is safe and normally takes seconds.
+                    try:
+                        response_text = await run_agent(chat, list(base_messages), self.tools, ctx)
+                    except Exception as again:
+                        logger.error(f"Agent loop failed again: {again!r}")
+                if not response_text:
+                    # Still answer, but a model without tools must not promise what only tools can do
+                    plain = base_messages[:-1] + [{**base_messages[-1],
+                                                   "content": base_messages[-1]["content"] + TOOLS_DOWN_NOTE}]
+                    logger.error("Falling back to plain chat without tools")
+                    response_text = ((await self._chat(plain)).get("content") or "").strip()
 
             if card_only and ctx.cards:
                 # Remember what was actually shown, not chatter nobody saw

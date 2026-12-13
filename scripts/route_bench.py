@@ -70,6 +70,8 @@ IMAGE_CASES = [
     ("can you put a party hat on him", "edit_image"),
     ("change the background to the moon", "edit_image"),
     ("Make it floating in space, remove the background and replace", "edit_image"),
+    ("make me a pirate", "edit_image"),
+    ("turn me into a wizard", "edit_image"),
     ("lol look at this guy", None),
 ]
 CHIT_CHAT = [("?", "A question, volunteer? Fantastic!"),
