@@ -166,6 +166,11 @@ class DoodsBot(commands.Bot):
 
 if __name__ == "__main__":
     """Main function to run the bot"""
+    from utils.offline import wait_while_offline
+    from commands.maintenance import write_ready_marker
+    if wait_while_offline(on_start=write_ready_marker):  # data/offline exists: stay off Discord (see utils/offline.py)
+        sys.exit(0)
+
     token = os.getenv('DISCORD_TOKEN')
     if not token:
         logger.error("DISCORD_TOKEN not found in .env file")
