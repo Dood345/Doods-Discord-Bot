@@ -26,7 +26,7 @@ CATEGORIES: List[Category] = [
     Category("music", "🎵 Music", "Songs in your voice channel.", ("MusicCommands",)),
     Category("images", "🎨 Images", "Make a picture or change one you attach.", ("ImageCog",)),
     Category("games", "🎮 Games & points", "The game library, game night and Science Points.",
-             ("GameCommands", "GameNight", "PointsCommands", "TestChamber")),
+             ("GameCommands", "GameNight", "PointsCommands", "TestChamber", "GeoGuess")),
     Category("fun", "🎭 Characters", "Guest characters, debates, roasts and compliments.",
              ("CharacterCommands", "SocialCommands")),
     Category("gifts", "🎁 Wishlists", "Wishlists your friends can secretly claim from.", ("GiftCommands",)),

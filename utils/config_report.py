@@ -38,6 +38,7 @@ def feature_states() -> List[Tuple[str, bool, str]]:
     add("3D printer", ["PRINTER_IP"])
     add("Media requests (Overseerr)", ["OVERSEERR_URL", "OVERSEERR_API_KEY"])
     add("Download queue (Sonarr/Radarr)", ["SONARR_URL", "SONARR_API_KEY", "RADARR_URL", "RADARR_API_KEY"])
+    add("/geoguess photos (Mapillary)", ["MAPILLARY_TOKEN"])
     add("Steam library import", ["STEAM_API_KEY", "STEAM_ID"])
     rows.append(("Per-server personas", bool(BotConfig.SERVER_CONTEXTS),
                  "" if BotConfig.SERVER_CONTEXTS else "no data/server_contexts.json (default persona everywhere)"))

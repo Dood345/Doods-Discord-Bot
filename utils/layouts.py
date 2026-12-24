@@ -151,6 +151,50 @@ def leaderboard_card(board: Sequence[Tuple[str, int]]) -> Card:
     return Card(*items)
 
 
+# --- GeoGuess ----------------------------------------------------------------------
+
+MAPILLARY = "[Mapillary](https://www.mapillary.com) (CC BY-SA 4.0)"
+
+
+def plain_name(value: str, limit: int = 40) -> str:
+    """A name from outside the bot: clipped, and without the characters that make links or formatting."""
+    return re.sub(r"[*_~`|\\<>]", "", clip(value, limit)).replace("[", "(").replace("]", ")").strip() or "test subject"
+
+
+def geo_round_card(photo_names: Sequence[str], ends_at: Optional[int], controls: Optional[ui.ActionRow]) -> Card:
+    """/geoguess: the photos and the Guess button (`ends_at`/`controls` None once the round is over)."""
+    status = (f"Time's up <t:{ends_at}:R>. Guesses stay secret until the reveal, closest wins."
+              if ends_at else "This round is over.")
+    items: List[ui.Item] = [
+        text(f"## 🌍 Where in the world is this?\n{status}"),
+        ui.MediaGallery(*(discord.MediaGalleryItem(f"attachment://{name}") for name in photo_names)),
+    ]
+    if controls is not None:
+        items.append(controls)
+    extra = "The other photos were taken nearby. " if len(photo_names) > 1 else ""
+    # No link to the photo itself: that would give the answer away
+    items.append(text(f"-# {extra}Photos: {MAPILLARY}"))
+    return Card(*items)
+
+
+def geo_result_card(*, place: str, comment: str, map_name: str, photo_link: str, creator: str, year: int,
+                    rows: Sequence[Tuple[str, str, float, int]], more: int = 0, notes: Sequence[str] = ()) -> Card:
+    """The reveal: answer, map and ranking. `rows` are (name, guess, km away, score), numbered as on the map."""
+    items: List[ui.Item] = [text(f"## 📍 Near {clip(place, 100)}\n{clip(comment, 600)}"),
+                            ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{map_name}"))]
+    if rows:
+        lines = [f"`{i}.` **{plain_name(name)}** · {clip(guess, 60)} · {km:,.0f} km · **{score:,}**"
+                 for i, (name, guess, km, score) in enumerate(rows, 1)]
+        if more > 0:
+            lines.append(f"-# …and {more} more")
+        items.append(text(fit_lines(lines, 2000)))
+    if notes:
+        items.append(text(clip("\n".join(notes), 500)))
+    items += [separator(), text(f"-# [Photo]({photo_link}) by {plain_name(creator, 60)}, {year}, resized, "
+                                f"{MAPILLARY} · Places: [GeoNames](https://www.geonames.org) (CC BY 4.0)")]
+    return Card(*items)
+
+
 # --- Games -------------------------------------------------------------------------
 
 def game_night_card(when: int, players: Optional[int], intro: str, picks: Sequence[dict],

@@ -44,6 +44,7 @@ EXTENSIONS = [
     "commands.points_commands",
     "commands.test_chamber",
     "commands.game_night",
+    "commands.geoguess",
     "commands.announcements",
     "commands.voice_cave",
     "commands.maintenance",

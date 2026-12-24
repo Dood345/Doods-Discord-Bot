@@ -23,6 +23,7 @@ from utils.config_report import log_report as log_config_report
 from commands.maintenance import write_ready_marker
 from utils.hot_reload import EXTENSIONS, Reload
 from utils.presence import AwayPresence
+from services.geoguess_service import GeoGuessService
 from services.gift_service import GiftService
 from services.game_service import GameService
 from services.homelab_service import HomelabService
@@ -70,6 +71,7 @@ class DoodsBot(commands.Bot):
         self.ai_backlog = AIBacklog(self.db, self)
         self.persona_service = PersonaService(self.db, self.config.PERSONAS)
         self.test_chamber = TestChamberService(self.db, self.points_service)
+        self.geoguess = GeoGuessService(self.db, self.points_service)
         
         self.ai_handler = AIHandler(self.db, self)
         self.image_service = ImageService(self.ai_handler)

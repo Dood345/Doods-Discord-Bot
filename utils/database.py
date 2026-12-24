@@ -108,6 +108,37 @@ class DatabaseHandler:
                              checks INTEGER DEFAULT 0,
                              PRIMARY KEY (night_id, user_id))''')
 
+                # /geoguess rounds and guesses (services/geoguess_service.py); one open round per channel
+                await conn.execute('''CREATE TABLE IF NOT EXISTS geo_rounds
+                            (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                             guild_id INTEGER,
+                             channel_id INTEGER,
+                             message_id INTEGER,
+                             starter_id INTEGER,
+                             lat REAL,
+                             lon REAL,
+                             country TEXT,
+                             place TEXT,
+                             image_id TEXT,
+                             creator TEXT,
+                             captured_at INTEGER,
+                             photo_count INTEGER,
+                             ends_at REAL,
+                             closed INTEGER DEFAULT 0,
+                             revealed INTEGER DEFAULT 0)''')
+                await conn.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_geo_rounds_open
+                            ON geo_rounds (channel_id) WHERE closed = 0''')
+                await conn.execute('''CREATE TABLE IF NOT EXISTS geo_guesses
+                            (round_id INTEGER,
+                             user_id INTEGER,
+                             label TEXT,
+                             lat REAL,
+                             lon REAL,
+                             distance_km REAL,
+                             score INTEGER,
+                             guessed_at REAL,
+                             PRIMARY KEY (round_id, user_id))''')
+
                 # Mentions the model failed to answer, answered later in order (services/ai_backlog.py; IDs only)
                 await conn.execute('''CREATE TABLE IF NOT EXISTS ai_backlog
                             (message_id INTEGER PRIMARY KEY,

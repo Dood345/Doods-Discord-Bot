@@ -142,6 +142,9 @@ class BotConfig:
     STEAM_API_KEY = os.getenv('STEAM_API_KEY')
     STEAM_ID = os.getenv('STEAM_ID')  # SteamID64 or vanity name
 
+    # Street-level photos for /geoguess (free client token from mapillary.com/dashboard/developers)
+    MAPILLARY_TOKEN = os.getenv('MAPILLARY_TOKEN')
+
     # Local timezone for daily things (activity points, Daily Test Chamber)
     BOT_TIMEZONE = os.getenv('BOT_TIMEZONE', 'America/Chicago')
 

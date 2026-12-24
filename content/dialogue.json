@@ -1,5 +1,14 @@
 {
   "cave_johnson": {
+    "geoguess_nobody": [
+      "Not one guess. I pay you people to test, not to admire the scenery!",
+      "Zero guesses. The bean counters are thrilled: failure this cheap is hard to come by."
+    ],
+    "geoguess_result": [
+      "{winner} takes it, {km} km off target. In our rocket division we'd call that a bullseye!",
+      "Closest was {winner}, {km} km out. Somebody get that test subject a compass. And a raise. Actually, just the compass.",
+      "{winner} wins with a miss of {km} km. The rest of you: report to Geography, sub-basement nine."
+    ],
     "greeting": [
       "🎙️ **Cave Johnson here.**"
     ],
