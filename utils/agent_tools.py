@@ -88,6 +88,22 @@ async def _resume_music(ctx: ToolContext) -> str:
     return await music.resume_for(ctx.user)
 
 
+async def _start_geoguess(ctx: ToolContext, minutes: int = 2) -> str:
+    cog = ctx.bot.get_cog("GeoGuess")
+    if cog is None or ctx.channel is None:
+        return "ERROR: GeoGuess isn't available here."
+    try:
+        minutes = min(10, max(1, int(minutes)))
+    except (TypeError, ValueError):
+        minutes = 2
+    problem = await cog.start_from_chat(ctx.channel, ctx.guild, ctx.user, minutes)
+    if problem:
+        return f"ERROR: no round was started. {problem}"
+    return (f"STARTED: a {minutes}-minute round is being set up; the photos will be posted in this channel in a few "
+            "seconds, with a Guess button. You're playing too. You don't know the location. "
+            "Your ENTIRE reply must be one sentence of at most 20 words, in character, announcing the round.")
+
+
 async def _rate_game(ctx: ToolContext, title: str, score: int) -> str:
     try:
         score = int(score)
@@ -371,6 +387,16 @@ def build_cave_tools() -> ToolRegistry:
                          "left from earlier (e.g. after Cave left an empty channel). Reports when there's nothing "
                          "to resume. Acts right away; no button."),
             handler=_resume_music,
+            requires_guild=True,
+        ),
+        Tool(
+            name="start_geoguess",
+            description="Start a round of GeoGuess (GeoGuessr) in this channel: street photos are posted and everyone "
+                        "guesses where in the world they were taken. Acts right away; no button.",
+            handler=_start_geoguess,
+            parameters={"type": "object", "properties": {
+                "minutes": {"type": "integer", "description": "How long people have to guess, 1 to 10 (default 2)"},
+            }},
             requires_guild=True,
         ),
         Tool(

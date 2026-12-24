@@ -53,6 +53,8 @@ DEFAULT_CASES = [
     ("can you resume the playlist", "resume_music"),
     ("whats playing right now", "now_playing"),
     ("what should 4 of us play tonight?", "recommend_games"),
+    ("start a geoguessr round", "start_geoguess"),
+    ("lets play geoguess, give us 5 minutes", "start_geoguess"),
     ("I'd give valheim a 9/10", "rate_game"),
     ("add this https://store.steampowered.com/app/892970/Valheim/", "add_game"),
     ("what are science points and how do I get them?", "science_points"),
@@ -73,6 +75,8 @@ IMAGE_CASES = [
     ("make me a pirate", "edit_image"),
     ("turn me into a wizard", "edit_image"),
     ("lol look at this guy", None),
+    ("is this a good haircut?", None),
+    ("what do you think of my cat", None),
 ]
 CHIT_CHAT = [("?", "A question, volunteer? Fantastic!"),
              ("good afternoon", "Good afternoon, Test Subject! Ready to maximize our scientific dividends!"),
@@ -110,6 +114,8 @@ async def main(args):
     hits = 0
     picture = SimpleNamespace(filename="photo.png", content_type="image/png")
     cases = [(m, w, None) for m, w in DEFAULT_CASES] + [(m, w, picture) for m, w in IMAGE_CASES]
+    if args.only:
+        cases = [c for c in cases if args.only.lower() in c[0].lower()]
     for message, want, image in cases:
         for _ in range(args.runs):
             called.clear()
@@ -131,6 +137,7 @@ async def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Tool-routing benchmark against the real model")
     parser.add_argument("--runs", type=int, default=1, help="repeat each case (the model isn't deterministic)")
+    parser.add_argument("--only", help="just the cases whose message contains this")
     parser.add_argument("--poison", action="append", help="'question=bad answer' to seed into history")
     parser.add_argument("--persona", help="a key from content/personas.json: route as that channel persona")
     sys.exit(asyncio.run(main(parser.parse_args())))

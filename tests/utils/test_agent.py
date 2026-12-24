@@ -219,3 +219,21 @@ async def test_dispatch_records_which_tools_ran(temp_db):
     ctx = ToolContext(bot=None, user=OWNER)
     assert await registry.dispatch("ping", {}, ctx) == "pong"
     assert ctx.called == ["ping"]
+
+
+async def test_an_empty_reply_is_asked_for_once_more():
+    ran = []
+
+    async def handler(ctx):
+        ran.append(1)
+        return "done"
+    reg = ToolRegistry([Tool("poke", "poke", handler)])
+    empty = {"role": "assistant", "content": ""}          # what a runaway tool call comes back as
+    ctx = ToolContext(bot=None, user=OWNER)
+    assert await run_agent(scripted_chat(empty, tool_call("poke"), {"content": "ok"}), [], reg, ctx) == "ok"
+    assert ran == [1]
+    # After a tool ran, a silent model isn't an error (and the tool isn't run again)
+    assert await run_agent(scripted_chat(tool_call("poke"), empty, empty), [], reg,
+                           ToolContext(bot=None, user=OWNER)) == ""
+    with pytest.raises(RuntimeError):
+        await run_agent(scripted_chat(empty), [], reg, ToolContext(bot=None, user=OWNER))

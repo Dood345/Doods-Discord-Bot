@@ -4,6 +4,14 @@
       "Not one guess. I pay you people to test, not to admire the scenery!",
       "Zero guesses. The bean counters are thrilled: failure this cheap is hard to come by."
     ],
+    "geoguess_only_cave": [
+      "I'm the only one who guessed, so I'm the only one who won. That's not cheating, that's market share!",
+      "Nobody else guessed. First place, uncontested: exactly how I like my government contracts."
+    ],
+    "geoguess_cave_won": [
+      "Cave Johnson takes it, {km} km off! {winner}, you led the rest of the pack. The slower pack.",
+      "{km} km off, and that beats every last one of you. {winner} came closest. Next time, use science!"
+    ],
     "geoguess_result": [
       "{winner} takes it, {km} km off target. In our rocket division we'd call that a bullseye!",
       "Closest was {winner}, {km} km out. Somebody get that test subject a compass. And a raise. Actually, just the compass.",

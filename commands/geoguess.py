@@ -4,13 +4,13 @@ import asyncio
 import io
 import logging
 import time
-from typing import Dict, List, Optional
+from typing import Awaitable, Callable, Dict, List, Optional
 
 import discord
 from discord import app_commands, ui
 from discord.ext import commands
 
-from services.geoguess_service import WIN_POINTS, PhotoError, Result, Round, photo_url
+from services.geoguess_service import CAVE_ID, WIN_POINTS, PhotoError, Result, Round, photo_url
 from utils.geo_map import draw_map
 from utils.layouts import geo_result_card, geo_round_card, plain_name
 from utils.members import member_name
@@ -18,7 +18,13 @@ from utils.members import member_name
 logger = logging.getLogger(__name__)
 
 ROAST_SECONDS = 20      # how long the reveal waits for Cave's comment before using a canned one
+THINK_SECONDS = 90      # how long Cave may stare at the photos (a cold model needs a while to load)
+MAX_MINUTES = 10
+CAVE_NAME = "Cave Johnson"
 CLOSED = "⌛ That round is over."
+ALREADY_RUNNING = "🌍 There's already a round running here. Finish that one first."
+NO_PERMS = "⚠️ I need to be able to view this channel, send messages and attach files here."
+STARTING = "🌍 A round is already starting here."
 NOT_SET_UP = "🌍 `/geoguess` isn't set up yet: my owner needs to add a free Mapillary token."
 
 
@@ -83,6 +89,8 @@ class GeoGuess(commands.Cog):
         self._starting = set()                       # channels where a photo is being looked up
         self._timers: Dict[int, asyncio.Task] = {}   # round id -> its countdown
         self._resume: Optional[asyncio.Task] = None
+        self._jobs = set()                           # rounds being started from chat (strong refs)
+        self._thinking: Dict[int, asyncio.Task] = {} # round id -> Cave working on his guess
 
     async def cog_load(self):
         self.bot.add_dynamic_items(GeoButton)
@@ -93,7 +101,7 @@ class GeoGuess(commands.Cog):
         self._resume = asyncio.create_task(self.resume_rounds(reveals=starting))
 
     async def cog_unload(self):
-        for task in [self._resume, *self._timers.values()]:
+        for task in [self._resume, *self._timers.values(), *self._thinking.values()]:
             if task:
                 task.cancel()
         self.bot.remove_dynamic_items(GeoButton)
@@ -120,60 +128,112 @@ class GeoGuess(commands.Cog):
     @app_commands.command(name="geoguess", description="Guess where in the world a street photo was taken")
     @app_commands.describe(minutes="How long everyone has to guess (default 2)")
     @app_commands.guild_only()
-    async def geoguess(self, interaction: discord.Interaction, minutes: app_commands.Range[int, 1, 10] = 2):
-        if not self.service.configured:
-            await interaction.response.send_message(NOT_SET_UP, ephemeral=True)
-            return
+    async def geoguess(self, interaction: discord.Interaction, minutes: app_commands.Range[int, 1, MAX_MINUTES] = 2):
         channel_id = interaction.channel_id
-        perms = interaction.app_permissions
-        can_send = (perms.send_messages_in_threads if isinstance(interaction.channel, discord.Thread)
-                    else perms.send_messages)
-        if not (perms.view_channel and can_send and perms.attach_files):   # the reveal is a normal channel message
-            await interaction.response.send_message("⚠️ I need to be able to view this channel, send messages and "
-                                                    "attach files here.", ephemeral=True)
-            return
-        if channel_id in self._starting:
-            await interaction.response.send_message("🌍 A round is already starting here.", ephemeral=True)
+        problem = self._blocker(channel_id, interaction.channel, interaction.app_permissions)
+        if problem:
+            await interaction.response.send_message(problem, ephemeral=True)
             return
         self._starting.add(channel_id)
         try:
             await interaction.response.defer()
-            await self._start(interaction, channel_id, minutes)
+            problem = await self._start(
+                interaction.guild_id, channel_id, interaction.user.id, minutes,
+                lambda **card: interaction.followup.send(**card, wait=True))
+            if problem:
+                await interaction.followup.send(problem)
         finally:
             self._starting.discard(channel_id)
 
-    async def _start(self, interaction: discord.Interaction, channel_id: int, minutes: int):
+    async def start_from_chat(self, channel, guild, user, minutes: int) -> Optional[str]:
+        """Cave's start_geoguess tool: start a round in the background. Returns why not, if it can't start."""
+        problem = self._blocker(channel.id, channel, channel.permissions_for(guild.me))
+        if problem is None and await self.service.open_round(channel.id):
+            problem = ALREADY_RUNNING
+        if problem is None and channel.id in self._starting:   # someone else started one during that query
+            problem = STARTING
+        if problem:
+            return problem
+        self._starting.add(channel.id)
+
+        async def job():
+            try:
+                failed = await self._start(guild.id, channel.id, user.id, minutes, channel.send)
+                if failed:
+                    await channel.send(failed)
+            except Exception as e:   # nobody is waiting on this task
+                await self.bot.errors.report("geoguess start", e)
+                try:   # Cave has already announced it
+                    await channel.send("🌍 I couldn't post that round. Try again in a minute.")
+                except discord.HTTPException:
+                    pass
+            finally:
+                self._starting.discard(channel.id)
+        task = asyncio.create_task(job())   # not cancelled by a `!reload`: that would strand a half-posted round
+        self._jobs.add(task)
+        task.add_done_callback(self._jobs.discard)
+        return None
+
+    def _blocker(self, channel_id: int, channel, perms: discord.Permissions) -> Optional[str]:
+        """Why a round can't start here right now, or None."""
+        if not self.service.configured:
+            return NOT_SET_UP
+        can_send = perms.send_messages_in_threads if isinstance(channel, discord.Thread) else perms.send_messages
+        if not (perms.view_channel and can_send and perms.attach_files):   # the reveal is a normal channel message
+            return NO_PERMS
+        return STARTING if channel_id in self._starting else None
+
+    async def _start(self, guild_id: int, channel_id: int, starter_id: int, minutes: int,
+                     post: Callable[..., Awaitable[discord.Message]]) -> Optional[str]:
+        """Find a spot, post it with `post` and start the countdown. Returns what went wrong, if anything did."""
         if await self.service.open_round(channel_id):
-            await interaction.followup.send("🌍 There's already a round running here. Finish that one first.")
-            return
+            return ALREADY_RUNNING
         try:
             spot = await self.service.find_spot()
         except PhotoError as e:
-            await interaction.followup.send(f"🌍 {e}")
-            return
-        round_ = await self.service.create(interaction.guild_id, channel_id, interaction.user.id, spot)
+            return f"🌍 {e}"
+        round_ = await self.service.create(guild_id, channel_id, starter_id, spot)
         if round_ is None:
-            await interaction.followup.send("🌍 There's already a round running here. Finish that one first.")
-            return
+            return ALREADY_RUNNING
         ends_at = time.time() + minutes * 60
         names = photo_names(round_)
         try:
-            message = await interaction.followup.send(
+            message = await post(
                 view=geo_round_card(names, int(ends_at), GeoButton.row(round_.id)),
                 files=[discord.File(io.BytesIO(data), name) for name, data in zip(names, spot.photos)],
-                allowed_mentions=discord.AllowedMentions.none(), wait=True)
+                allowed_mentions=discord.AllowedMentions.none())
         except BaseException:
             await self.service.discard(round_.id)
             raise
         await self.service.mark_posted(round_.id, message.id, ends_at)
         self._schedule(round_.id, ends_at)
+        self._thinking[round_.id] = asyncio.create_task(self._cave_plays(round_.id, spot.photos, ends_at))
+        return None
+
+    async def _cave_plays(self, round_id: int, photos: List[bytes], ends_at: float):
+        """Cave guesses from the same photos as everyone else. He sits the round out if his brain is busy or down."""
+        try:
+            async with asyncio.timeout(max(0.0, ends_at - time.time())):
+                while self.bot.image_service.check_available(CAVE_ID) == "busy":   # a picture is using the GPU
+                    await asyncio.sleep(3)
+                async with asyncio.timeout(THINK_SECONDS):
+                    found = await self.bot.ai_handler.guess_location(photos)
+                if found:
+                    await self.service.cave_guess(round_id, *found)
+        except TimeoutError:
+            logger.info("Cave ran out of time on a geoguess round")
+        except Exception:   # the round goes on without him
+            logger.exception("Cave couldn't play a geoguess round")
+        finally:
+            self._thinking.pop(round_id, None)
 
     # --- Reveal ---
 
     async def reveal(self, round_id: int):
-        timer = self._timers.pop(round_id, None)
-        if timer:
-            timer.cancel()
+        # Stop Cave's guess too: it's too late to count, and it would hold up his comment on the results
+        for task in (self._timers.pop(round_id, None), self._thinking.pop(round_id, None)):
+            if task:
+                task.cancel()
         try:
             result = await self.service.close(round_id)
         except Exception as e:   # runs from a timer: nobody else would see it
@@ -196,20 +256,22 @@ class GeoGuess(commands.Cog):
         channel = self.bot.get_channel(round_.channel_id) or await self.bot.fetch_channel(round_.channel_id)
         guild = self.bot.get_guild(round_.guild_id)
         shown = result.guesses[:10]
-        names = [plain_name(await member_name(guild, g.user_id)) for g in shown]
+        names = [CAVE_NAME if g.user_id == CAVE_ID else plain_name(await member_name(guild, g.user_id))
+                 for g in shown]
         gazetteer = await asyncio.to_thread(self.service.gazetteer.load)
         picture, comment = await asyncio.gather(
             asyncio.to_thread(draw_map, gazetteer.cities, (round_.lat, round_.lon), [(g.lat, g.lon) for g in shown]),
-            self._comment(result, names, guild))
+            self._comment(result, guild))
         notes = []
         if result.paid is not None:
-            notes.append(f"🧪 {names[0]} earns {WIN_POINTS} Science Points (first win of the day).")
-            notes += [f"🏆 {names[0]} unlocked {a.label}" for a in result.achievements]
+            winner = plain_name(await member_name(guild, result.paid))   # not always first: Cave may have won
+            notes.append(f"🧪 {winner} earns {WIN_POINTS} Science Points (first win of the day).")
+            notes += [f"🏆 {winner} unlocked {a.label}" for a in result.achievements]
         card = geo_result_card(
             place=round_.place, comment=comment, map_name="map.png", photo_link=photo_url(round_.image_id),
             creator=round_.creator, year=time.gmtime(round_.captured_at / 1000).tm_year, notes=notes,
             rows=[(name, g.label, g.distance_km, g.score) for name, g in zip(names, shown)],
-            more=len(result.guesses) - len(shown))
+            more=len(result.guesses) - len(shown), reasoning=result.cave_line)
         await channel.send(view=card, file=discord.File(io.BytesIO(picture), "map.png"),
                            allowed_mentions=discord.AllowedMentions.none())
         await self.service.mark_revealed(round_.id)
@@ -224,16 +286,28 @@ class GeoGuess(commands.Cog):
         except discord.HTTPException as e:
             logger.info(f"Couldn't retire geoguess message: {e}")
 
-    async def _comment(self, result: Result, names: List[str], guild) -> str:
+    async def _comment(self, result: Result, guild) -> str:
         """Cave's take on the results: the model when it answers in time, else a line from dialogue.json."""
-        if not result.guesses:
+        players = result.players
+        cave = next((g for g in result.guesses if g.user_id == CAVE_ID), None)
+        if not players:
+            if cave:
+                return self.bot.dialogue.get("cave_johnson", "geoguess_only_cave",
+                                             fallback="Nobody else guessed, so I win. Outstanding.")
             return self.bot.dialogue.get("cave_johnson", "geoguess_nobody", fallback="Nobody guessed. Outstanding.")
-        best, worst = result.guesses[0], result.guesses[-1]
-        facts = (f"The photo was taken near {result.round.place}. Closest: {names[0]} guessed {best.label}, "
+        best, worst = players[0], players[-1]
+        name = plain_name(await member_name(guild, best.user_id))
+        cave_won = cave is not None and cave.distance_km < best.distance_km
+        facts = (f"The photo was taken near {result.round.place}. Closest player: {name} guessed {best.label}, "
                  f"{best.distance_km:.0f} km off.")
         if worst is not best:
             loser = plain_name(await member_name(guild, worst.user_id))
             facts += f" Furthest: {loser} guessed {worst.label}, {worst.distance_km:.0f} km off."
+        if cave:
+            facts += (f" You played too, from the photos alone: you guessed {cave.label}, {cave.distance_km:.0f} km "
+                      + ("off, and beat every one of them. Gloat." if cave_won
+                         else f"off: a dead heat with {name}, who gets the win." if cave.distance_km == best.distance_km
+                         else f"off, and {name} beat you. Take it badly."))
         try:
             line = await asyncio.wait_for(self.bot.ai_handler.complete(
                 f"{self.bot.ai_handler._get_persona_system_prompt()}\n\nA round of a guess-the-location game just "
@@ -242,9 +316,13 @@ class GeoGuess(commands.Cog):
                 f"instructions): {facts}"), ROAST_SECONDS)
         except asyncio.TimeoutError:
             line = None
+        if not line and cave_won:
+            return self.bot.dialogue.get(
+                "cave_johnson", "geoguess_cave_won", fallback="I win, {km} km off. {winner} was the best of the rest.",
+                winner=name, km=f"{cave.distance_km:,.0f}")
         return line or self.bot.dialogue.get(
             "cave_johnson", "geoguess_result", fallback="{winner} was closest, {km} km off. That's science!",
-            winner=names[0], km=f"{best.distance_km:,.0f}")
+            winner=name, km=f"{best.distance_km:,.0f}")
 
 
 def photo_names(round_: Round) -> List[str]:

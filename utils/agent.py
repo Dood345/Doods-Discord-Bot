@@ -107,6 +107,11 @@ async def run_agent(chat: Callable[[List[Dict], Optional[List[Dict]]], Awaitable
         tools = registry.schemas_for(ctx) or None
         for _ in range(MAX_TOOL_ROUNDS):
             reply = await chat(messages, tools)
+            if not reply.get("tool_calls") and not (reply.get("content") or "").strip():
+                logger.warning("The model returned nothing (a runaway tool call?); asking once more")
+                reply = await chat(messages, tools)
+                if not ctx.called and not reply.get("tool_calls") and not (reply.get("content") or "").strip():
+                    raise RuntimeError("the model returned nothing twice")   # the caller falls back to plain chat
             calls = reply.get("tool_calls") or []
             if not calls:
                 return (reply.get("content") or "").strip()

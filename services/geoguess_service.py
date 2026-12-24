@@ -36,6 +36,7 @@ LOGO_FILE = Path(__file__).resolve().parent.parent / "content" / "mapillary_logo
 MAX_POINTS = 5000
 REVEAL_MAX_AGE = 24 * 3600      # a reveal cut off by a restart is still posted within this many seconds
 WIN_POINTS = 5                  # Science Points, once per person per server per day
+CAVE_ID = 0                     # Cave's own guess in geo_guesses (no Discord user has this ID)
 
 SEARCH_HALF_DEG = 0.02          # a box of about 4 km
 MIN_QUALITY = 0.5
@@ -96,6 +97,12 @@ class Result:
     guesses: List[Guess]        # closest first
     paid: Optional[int] = None  # user who was paid Science Points
     achievements: tuple = ()
+    cave_line: str = ""         # Cave's reasoning, when he played
+
+    @property
+    def players(self) -> List[Guess]:
+        """The people's guesses, closest first (Cave's left out)."""
+        return [g for g in self.guesses if g.user_id != CAVE_ID]
 
 
 def score_for(km: float) -> int:
@@ -201,6 +208,7 @@ class GeoGuessService:
         self.gazetteer = gazetteer or Gazetteer()
         self.rng = rng
         self.clock = clock
+        self._cave_lines: Dict[int, str] = {}   # round id -> why Cave guessed what he did (gone after a restart)
 
     @property
     def configured(self) -> bool:
@@ -314,6 +322,17 @@ class GeoGuessService:
             await conn.commit()
             return ("ok", place) if cur.rowcount == 1 else ("closed", None)
 
+    async def cave_guess(self, round_id: int, names: List[str], line: str = "") -> bool:
+        """Lock in Cave's own guess: the first of `names` the gazetteer knows. False if none, or it's too late."""
+        for name in names:
+            status, _ = await self.guess(round_id, CAVE_ID, name)
+            if status == "ok":
+                self._cave_lines[round_id] = line
+                return True
+            if status == "closed":
+                return False
+        return False
+
     # --- Reveal ---
 
     async def close(self, round_id: int) -> Optional[Result]:
@@ -339,9 +358,10 @@ class GeoGuessService:
         """The ranking, with the winner paid. Safe to repeat: an award key only ever pays once."""
         async with self.db.get_connection() as conn:
             async with conn.execute("SELECT user_id, label, lat, lon, distance_km, score FROM geo_guesses "
-                                    "WHERE round_id = ? ORDER BY distance_km, guessed_at", (round_id,)) as rows:
+                                    "WHERE round_id = ? ORDER BY distance_km, user_id = ?, guessed_at",
+                                    (round_id, CAVE_ID)) as rows:   # a tie goes to the human
                 guesses = [Guess(*row) for row in await rows.fetchall()]
-        result = Result(await self.get(round_id), guesses)
+        result = Result(await self.get(round_id), guesses, cave_line=self._cave_lines.pop(round_id, ""))
         try:
             await self._pay(result)
         except Exception:   # points must never cost the players their reveal
@@ -349,7 +369,7 @@ class GeoGuessService:
         return result
 
     async def _pay(self, result: Result):
-        guesses = result.guesses
+        guesses = result.players   # Cave plays for glory only: he's never paid and never counts as the opponent
         # A win needs an opponent, and pays once a day: otherwise solo rounds would print points
         guild_id = result.round.guild_id
         if len(guesses) >= 2 and await self.points.is_enabled(guild_id):

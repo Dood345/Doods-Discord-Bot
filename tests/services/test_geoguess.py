@@ -19,6 +19,9 @@ from commands.geoguess import NOT_SET_UP, GeoButton, GeoGuess, GuessModal
 from services.geoguess_service import (GeoGuessService, MapillaryClient, PhotoError, Spot, pick_views, prepare_photo,
                                        score_for, usable)
 from services.points_service import PointsService
+from utils.agent import ToolContext
+from utils.agent_tools import build_cave_tools
+from utils.ai_handler import AIHandler
 from utils.gazetteer import Gazetteer, distance_km, normalize
 from utils.geo_map import SIZE, draw_map
 from utils.layouts import card_text, geo_result_card
@@ -289,7 +292,9 @@ def bot(service):
         get_guild=lambda _: SimpleNamespace(get_member=members.get, fetch_member=AsyncMock()),
         wait_until_ready=AsyncMock(), is_ready=lambda: False, add_dynamic_items=MagicMock(), remove_dynamic_items=MagicMock(),
         dialogue=SimpleNamespace(get=lambda *_, fallback, **kw: fallback.format(**kw)),
-        ai_handler=SimpleNamespace(complete=AsyncMock(return_value=None), _get_persona_system_prompt=lambda: "Cave"))
+        image_service=SimpleNamespace(check_available=lambda _: None),
+        ai_handler=SimpleNamespace(complete=AsyncMock(return_value=None), guess_location=AsyncMock(return_value=None),
+                                   _get_persona_system_prompt=lambda: "Cave"))
 
 
 def interaction(bot, user_id=42, **perms):
@@ -443,3 +448,151 @@ async def test_only_the_starter_or_a_moderator_can_end_early(bot, service):
     moderator.permissions = discord.Permissions(manage_messages=True)
     await GeoButton("end", round_.id).callback(moderator)
     assert cog.reveal.await_count == 2
+
+
+# --- Cave plays, and starts rounds from chat ---
+
+async def test_cave_never_costs_a_human_the_points_or_counts_as_an_opponent(bot, service):
+    await service.points.set_enabled(1, True)
+    round_ = await running_round(service)
+    await service.guess(round_.id, 1, "Lyon")
+    assert await service.cave_guess(round_.id, ["Atlantis, France", "France"], "Baguettes.")   # falls back to the country
+    assert (await service.close(round_.id)).paid is None                                      # one human: no opponent
+
+    round_ = await running_round(service)
+    await service.guess(round_.id, 1, "Lyon")
+    await service.guess(round_.id, 2, "Tokyo")
+    await service.cave_guess(round_.id, ["Paris, France"], "A very large tower. [Subtle](https://x.example).")
+    await GeoGuess(bot).reveal(round_.id)
+    content = card_text(bot.channel.send.call_args.kwargs["view"])
+    assert content.index("Cave Johnson** · Paris") < content.index("Chell** · Lyon")
+    assert "I win" in content and "🧪 Chell earns" in content                                  # best human is paid
+    assert "Cave's reasoning" not in content                                                   # it held a link
+    bot.errors.report.assert_not_awaited()
+
+
+async def test_caves_reasoning_is_shown_and_he_can_win_alone(bot, service):
+    round_ = await running_round(service)
+    await service.cave_guess(round_.id, ["Paris, France"], "A very large tower.")
+    await GeoGuess(bot).reveal(round_.id)
+    content = card_text(bot.channel.send.call_args.kwargs["view"])
+    assert "Nobody else guessed" in content and "Cave's reasoning: A very large tower." in content
+
+
+async def test_a_tie_with_cave_goes_to_the_human(bot, service):
+    round_ = await running_round(service)
+    await service.cave_guess(round_.id, ["Lyon, France"])          # he usually answers first
+    await service.guess(round_.id, 1, "Lyon")
+    await GeoGuess(bot).reveal(round_.id)
+    content = card_text(bot.channel.send.call_args.kwargs["view"])
+    assert content.index("Chell** · Lyon") < content.index("Cave Johnson** · Lyon") and "I win" not in content
+    assert "dead heat with Chell" in bot.ai_handler.complete.call_args.args[0]
+
+
+async def test_ending_early_stops_cave_thinking(bot, service):
+    service.find_spot = AsyncMock(return_value=spot())
+
+    async def slow(_):
+        await asyncio.sleep(30)
+    bot.ai_handler.guess_location = slow
+    cog = GeoGuess(bot)
+    await GeoGuess.geoguess.callback(cog, interaction(bot), 2)
+    round_ = await service.open_round(10)
+    thinking = cog._thinking[round_.id]
+    await asyncio.sleep(0)
+    await cog.reveal(round_.id)
+    await asyncio.wait([thinking], timeout=1)
+    assert thinking.done() and not cog._thinking
+    bot.channel.send.assert_awaited_once()
+
+
+async def test_caves_comment_gets_his_own_result(bot, service):
+    round_ = await running_round(service)
+    await service.guess(round_.id, 1, "Paris")
+    await service.cave_guess(round_.id, ["Tokyo, Japan"])
+    await GeoGuess(bot).reveal(round_.id)
+    prompt = bot.ai_handler.complete.call_args.args[0]
+    assert "you guessed Tokyo, Japan" in prompt and "Chell beat you" in prompt
+
+
+async def test_cave_waits_for_a_picture_then_guesses_from_the_photos_only(bot, service, monkeypatch):
+    round_ = await running_round(service)
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr("commands.geoguess.asyncio.sleep", lambda _: real_sleep(0))
+    bot.image_service.check_available = MagicMock(side_effect=["busy", None])
+    bot.ai_handler.guess_location = AsyncMock(return_value=(["Lyon, France", "France"], "Baguettes."))
+    await GeoGuess(bot)._cave_plays(round_.id, [b"one"], round_.ends_at)
+    bot.ai_handler.guess_location.assert_awaited_once_with([b"one"])
+    result = await service.close(round_.id)
+    assert [g.label for g in result.guesses] == ["Lyon, France"] and result.players == []
+
+
+async def test_cave_sits_out_when_his_brain_is_down_slow_or_broken(bot, service, monkeypatch):
+    round_ = await running_round(service)
+    cog = GeoGuess(bot)
+    monkeypatch.setattr("commands.geoguess.THINK_SECONDS", 0.01)
+
+    async def slow(_):
+        await asyncio.sleep(5)
+    for brain in (AsyncMock(return_value=None), slow, AsyncMock(side_effect=RuntimeError("boom"))):
+        bot.ai_handler.guess_location = brain
+        await cog._cave_plays(round_.id, [b"one"], round_.ends_at)
+    assert (await service.close(round_.id)).guesses == []
+    assert not await service.cave_guess(round_.id, ["Paris"])          # too late
+
+
+def chat_context(bot, cog, **perms):
+    allowed = {"view_channel": True, "send_messages": True, "attach_files": True, **perms}
+    channel = SimpleNamespace(id=10, send=AsyncMock(return_value=SimpleNamespace(id=555)),
+                              permissions_for=lambda _: discord.Permissions(**allowed))
+    bot.get_cog = lambda _: cog
+    return ToolContext(bot=bot, user=SimpleNamespace(id=42), guild=SimpleNamespace(id=1, me=None), channel=channel)
+
+
+async def test_cave_starts_a_round_from_chat(bot, service):
+    service.find_spot = AsyncMock(return_value=spot())
+    cog = GeoGuess(bot)
+    ctx, tools = chat_context(bot, cog), build_cave_tools()
+    assert (await tools.dispatch("start_geoguess", {"minutes": 99}, ctx)).startswith("STARTED: a 10-minute")
+    assert "already starting" in await tools.dispatch("start_geoguess", {}, ctx)
+    await asyncio.gather(*list(cog._jobs))
+    round_ = await service.open_round(10)
+    assert round_.starter_id == 42 and round_.message_id == 555 and list(cog._timers) == [round_.id]
+    assert len(ctx.channel.send.call_args.kwargs["files"]) == 2
+    assert "already a round" in await tools.dispatch("start_geoguess", {"minutes": "soon"}, ctx)
+    ctx.channel.send.assert_awaited_once()
+    await cog.cog_unload()
+
+
+async def test_a_round_that_cannot_start_from_chat_says_why(bot, service):
+    cog = GeoGuess(bot)
+    tools = build_cave_tools()
+    ctx = chat_context(bot, cog, attach_files=False)
+    assert "attach files" in await tools.dispatch("start_geoguess", {}, ctx)
+    service.find_spot = AsyncMock(side_effect=PhotoError("no luck"))
+    ctx = chat_context(bot, cog)
+    assert "STARTED" in await tools.dispatch("start_geoguess", {}, ctx)
+    await asyncio.gather(*list(cog._jobs))
+    assert "no luck" in ctx.channel.send.call_args.args[0]
+    assert not cog._starting and await service.open_round(10) is None
+    service.find_spot = AsyncMock(return_value=spot())
+    ctx.channel.send = AsyncMock(side_effect=[RuntimeError("upload failed"), None])
+    await tools.dispatch("start_geoguess", {}, ctx)
+    await asyncio.gather(*list(cog._jobs))
+    assert "couldn't post" in ctx.channel.send.call_args.args[0]
+    bot.errors.report.assert_awaited_once()
+    assert await service.open_round(10) is None
+    service.client.token = None
+    assert "isn't set up" in await tools.dispatch("start_geoguess", {}, ctx)
+
+
+async def test_guess_location_reads_the_models_answer(temp_db, mocker):
+    handler = AIHandler(temp_db)
+    handler.client = True
+    ask = mocker.patch.object(handler, "_generate", AsyncMock(
+        return_value='{"clues": "x", "country": "France", "city": "Lyon", "line": "Bread.\\nEverywhere."}'))
+    assert await handler.guess_location([b"one"]) == (["Lyon, France", "France"], "Bread. Everywhere.")
+    assert ask.call_args.kwargs["images"] == [b"one"]
+    for bad in ('{"city": "", "country": null}', "not json", "[]"):
+        ask.return_value = bad
+        assert await handler.guess_location([b"one"]) is None

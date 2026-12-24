@@ -178,8 +178,10 @@ def geo_round_card(photo_names: Sequence[str], ends_at: Optional[int], controls:
 
 
 def geo_result_card(*, place: str, comment: str, map_name: str, photo_link: str, creator: str, year: int,
-                    rows: Sequence[Tuple[str, str, float, int]], more: int = 0, notes: Sequence[str] = ()) -> Card:
-    """The reveal: answer, map and ranking. `rows` are (name, guess, km away, score), numbered as on the map."""
+                    rows: Sequence[Tuple[str, str, float, int]], more: int = 0, notes: Sequence[str] = (),
+                    reasoning: str = "") -> Card:
+    """The reveal: answer, map and ranking. `rows` are (name, guess, km away, score), numbered as on the map.
+    `reasoning` is why Cave guessed what he did, when he played."""
     items: List[ui.Item] = [text(f"## 📍 Near {clip(place, 100)}\n{clip(comment, 600)}"),
                             ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{map_name}"))]
     if rows:
@@ -188,6 +190,8 @@ def geo_result_card(*, place: str, comment: str, map_name: str, photo_link: str,
         if more > 0:
             lines.append(f"-# …and {more} more")
         items.append(text(fit_lines(lines, 2000)))
+    if reasoning and "://" not in reasoning:   # he may be reading a web address off a sign
+        items.append(text(f"-# 🧠 Cave's reasoning: {plain_name(reasoning, 250)}"))
     if notes:
         items.append(text(clip("\n".join(notes), 500)))
     items += [separator(), text(f"-# [Photo]({photo_link}) by {plain_name(creator, 60)}, {year}, resized, "
