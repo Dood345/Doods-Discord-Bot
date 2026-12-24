@@ -140,6 +140,14 @@ def test_photos_lose_their_gps_tag_and_get_the_mapillary_mark(tmp_path):
     assert r > 200 and g < 60
 
 
+def test_the_shipped_logo_is_stamped_undistorted():
+    with Image.open(geo.LOGO_FILE) as logo:
+        assert logo.size == (720, 240)
+    stamped = Image.open(io.BytesIO(prepare_photo(jpeg())))
+    assert min(stamped.getpixel((1310, 800))) > 240       # its white plate, in the bottom right corner
+    assert max(stamped.getpixel((1000, 800))) < 150       # and nothing beside it
+
+
 async def test_search_sends_the_token_in_a_header_and_survives_errors(monkeypatch):
     seen, status = [], {"code": 200}
 

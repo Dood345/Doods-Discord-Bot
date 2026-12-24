@@ -4,8 +4,8 @@ Rounds and guesses live in the DB (`geo_rounds`, `geo_guesses`), so a restart mi
 re-encoded and uploaded to Discord as attachments: a Mapillary link in the message would give the answer away.
 
 Mapillary's photos are CC BY-SA 4.0. Its developer terms ask for the logo and a link back: a round links the
-homepage, the reveal links the photo itself and names the photographer. Put the logo from Mapillary's press kit at
-content/mapillary_logo.png to have it stamped on the photos (without it the word "Mapillary" is).
+homepage, the reveal links the photo itself and names the photographer. content/mapillary_logo.png, stamped on every photo,
+is the unmodified file from its press kit (if it's ever missing, the word "Mapillary" is stamped instead).
 """
 
 import asyncio
