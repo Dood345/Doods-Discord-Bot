@@ -57,6 +57,7 @@ DEFAULT_CASES = [
     ("wanna do a round of geoguesser?", "start_geoguess"),
     ("wanna play some geogesser", "start_geoguess"),
     ("lets play geoguess, give us 5 minutes", "start_geoguess"),
+    ("start a geoguessr round but you sit this one out", "start_geoguess"),
     ("I'd give valheim a 9/10", "rate_game"),
     ("add this https://store.steampowered.com/app/892970/Valheim/", "add_game"),
     ("what are science points and how do I get them?", "science_points"),
@@ -82,7 +83,9 @@ IMAGE_CASES = [
 ]
 # --dm: sent in a private chat, where these tools can't work: Cave must find that out and say so, not pretend
 DM_CASES = [
-    ("wanna do a round of geoguesser?", "start_geoguess"),
+    ("wanna do a round of geoguesser?", "start_geoguess"),   # this one does work in a DM
+    ("start a solo geoguessr round for me", "start_geoguess"),
+    ("bet you can't beat me at geoguessr", "start_geoguess"),
     ("play some christmas tunes", "queue_song"),
     ("skip this song", "skip_song"),
     ("I'd give valheim a 9/10", "rate_game"),
@@ -125,6 +128,8 @@ async def main(args):
 
     async def stub_dispatch(self, name, tool_args, ctx):
         called.append(name)
+        if args.show:
+            print(f"       {name}({tool_args})")
         if ctx.guild is None and name in self.tools and self.tools[name].requires_guild:
             return await real_dispatch(self, name, tool_args, ctx)  # refuses before the tool runs
         return "PENDING: posted a confirmation button. NOTHING has happened yet."

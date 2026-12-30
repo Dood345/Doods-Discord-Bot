@@ -161,9 +161,10 @@ def plain_name(value: str, limit: int = 40) -> str:
     return re.sub(r"[*_~`|\\<>]", "", clip(value, limit)).replace("[", "(").replace("]", ")").strip() or "test subject"
 
 
-def geo_round_card(photo_names: Sequence[str], ends_at: Optional[int], controls: Optional[ui.ActionRow]) -> Card:
+def geo_round_card(photo_names: Sequence[str], ends_at: Optional[int], controls: Optional[ui.ActionRow],
+                   rules: str = "") -> Card:
     """/geoguess: the photos and the Guess button (`ends_at`/`controls` None once the round is over)."""
-    status = (f"Time's up <t:{ends_at}:R>. Guesses stay secret until the reveal, closest wins."
+    status = (f"Time's up <t:{ends_at}:R>. {rules}"
               if ends_at else "This round is over.")
     items: List[ui.Item] = [
         text(f"## 🌍 Where in the world is this?\n{status}"),

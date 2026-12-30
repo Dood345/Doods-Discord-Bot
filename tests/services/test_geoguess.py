@@ -376,7 +376,7 @@ async def test_reveal_with_no_guesses_or_a_slow_model(bot, service, monkeypatch)
     round_ = await running_round(service)
     await service.guess(round_.id, 1, "Lyon")
     await cog.reveal(round_.id)
-    assert "Chell was closest" in card_text(bot.channel.send.call_args.kwargs["view"])
+    assert "Chell missed by 393 km" in card_text(bot.channel.send.call_args.kwargs["view"])
     bot.errors.report.assert_not_awaited()
 
 
@@ -584,6 +584,88 @@ async def test_a_round_that_cannot_start_from_chat_says_why(bot, service):
     assert await service.open_round(10) is None
     service.client.token = None
     assert "isn't set up" in await tools.dispatch("start_geoguess", {}, ctx)
+
+
+# --- In a DM: against Cave, or solo ---
+
+def dm_interaction(bot):
+    i = interaction(bot)
+    i.guild_id, i.app_permissions = None, discord.Permissions.none()   # DMs have no permissions to check
+    return i
+
+
+@pytest.fixture
+def dm_bot(bot, service):
+    service.find_spot = AsyncMock(return_value=spot())
+    bot.get_guild = MagicMock(side_effect=AssertionError("a DM has no server"))
+    bot.get_user = lambda uid: None
+    bot.fetch_user = AsyncMock(return_value=SimpleNamespace(display_name="Chell"))
+    return bot
+
+
+async def test_a_dm_round_against_cave(dm_bot, service, monkeypatch):
+    thinking = asyncio.Event()
+
+    async def guess_location(_):
+        await thinking.wait()
+        return ["Tokyo, Japan"], "Neon."
+    dm_bot.ai_handler.guess_location = guess_location
+    cog, i = GeoGuess(dm_bot), dm_interaction(dm_bot)
+    dm_bot.get_cog = lambda _: cog
+    await GeoGuess.geoguess.callback(cog, i, 2)
+    assert "You against me" in card_text(i.followup.send.call_args.kwargs["view"])
+    round_ = await service.open_round(10)
+    assert round_.guild_id is None
+
+    modal, answer = GuessModal(round_.id), dm_interaction(dm_bot)
+    modal.answer = SimpleNamespace(value="Lyon")
+    await modal.on_submit(answer)
+    assert "Reveal now" in answer.followup.send.call_args.args[0]
+
+    tap = asyncio.create_task(GeoButton("end", round_.id).callback(dm_interaction(dm_bot)))
+    await asyncio.sleep(0.05)
+    dm_bot.channel.send.assert_not_awaited()                             # Cave is still looking at the photos
+    thinking.set()
+    await tap
+    content = card_text(dm_bot.channel.send.call_args.kwargs["view"])
+    assert "Chell beats me: 393 km off" in content and "Tokyo" in content and "couldn't play" not in content
+    assert "The only player: Chell" in dm_bot.ai_handler.complete.call_args.args[0]
+    assert not cog._thinking and not cog._sat_out
+    await cog.cog_unload()
+
+
+async def test_a_dm_reveal_says_when_cave_could_not_play(dm_bot, service, monkeypatch):
+    monkeypatch.setattr("commands.geoguess.LAST_CHANCE", 0.01)
+
+    async def slow(_):
+        await asyncio.sleep(5)
+    for brain in (AsyncMock(return_value=None), slow):                   # down, and too slow
+        dm_bot.ai_handler.guess_location = brain
+        cog = GeoGuess(dm_bot)
+        dm_bot.get_cog = lambda _, cog=cog: cog
+        await GeoGuess.geoguess.callback(cog, dm_interaction(dm_bot), 2)
+        await asyncio.sleep(0.01)
+        round_ = await service.open_round(10)
+        await GeoButton("end", round_.id).callback(dm_interaction(dm_bot))
+        assert "couldn't play" in card_text(dm_bot.channel.send.call_args.kwargs["view"])
+        await asyncio.sleep(0)
+        assert not cog._sat_out
+
+
+async def test_a_solo_round_leaves_cave_out(dm_bot, service):
+    cog, tools = GeoGuess(dm_bot), build_cave_tools()
+    channel = SimpleNamespace(id=10, send=AsyncMock(return_value=SimpleNamespace(id=555)))
+    dm_bot.get_cog = lambda _: cog
+    ctx = ToolContext(bot=dm_bot, user=SimpleNamespace(id=42), guild=None, channel=channel)
+    assert "NOT playing" in await tools.dispatch("start_geoguess", {"cave_plays": "false"}, ctx)
+    await asyncio.gather(*list(cog._jobs))
+    assert "Solo round" in card_text(channel.send.call_args.kwargs["view"])
+    dm_bot.ai_handler.guess_location.assert_not_awaited()
+    round_ = await service.open_round(10)
+    await service.guess(round_.id, 42, "Lyon")
+    await cog.reveal(round_.id)
+    content = card_text(dm_bot.channel.send.call_args.kwargs["view"])
+    assert "Chell missed by 393 km" in content and "couldn't play" not in content
 
 
 async def test_guess_location_reads_the_models_answer(temp_db, mocker):

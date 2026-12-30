@@ -88,7 +88,7 @@ async def _resume_music(ctx: ToolContext) -> str:
     return await music.resume_for(ctx.user)
 
 
-async def _start_geoguess(ctx: ToolContext, minutes: int = 2) -> str:
+async def _start_geoguess(ctx: ToolContext, minutes: int = 2, cave_plays: bool = True) -> str:
     cog = ctx.bot.get_cog("GeoGuess")
     if cog is None or ctx.channel is None:
         return "ERROR: GeoGuess isn't available here."
@@ -96,11 +96,13 @@ async def _start_geoguess(ctx: ToolContext, minutes: int = 2) -> str:
         minutes = min(10, max(1, int(minutes)))
     except (TypeError, ValueError):
         minutes = 2
-    problem = await cog.start_from_chat(ctx.channel, ctx.guild, ctx.user, minutes)
+    cave = str(cave_plays).strip().lower() not in ("false", "no", "0")   # models sometimes send text
+    problem = await cog.start_from_chat(ctx.channel, ctx.guild, ctx.user, minutes, cave)
     if problem:
         return f"ERROR: no round was started. {problem}"
     return (f"STARTED: a {minutes}-minute round is being set up; the photos will be posted in this channel in a few "
-            "seconds, with a Guess button. You're playing too. You don't know the location. "
+            f"seconds, with a Guess button. You're {'playing too' if cave else 'NOT playing this one'}. "
+            "You don't know the location. "
             "Your ENTIRE reply must be one sentence of at most 20 words, in character, announcing the round.")
 
 
@@ -396,8 +398,9 @@ def build_cave_tools() -> ToolRegistry:
             handler=_start_geoguess,
             parameters={"type": "object", "properties": {
                 "minutes": {"type": "integer", "description": "How long people have to guess, 1 to 10 (default 2)"},
+                "cave_plays": {"type": "boolean", "description": "Whether you play too (default true). False only if "
+                                                                 "they ask for a solo round or don't want you in it"},
             }},
-            requires_guild=True,
         ),
         Tool(
             name="rate_game",

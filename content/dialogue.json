@@ -12,6 +12,18 @@
       "Cave Johnson takes it, {km} km off! {winner}, you led the rest of the pack. The slower pack.",
       "{km} km off, and that beats every last one of you. {winner} came closest. Next time, use science!"
     ],
+    "geoguess_duel_lost": [
+      "Cave Johnson, {cave_km} km off. {winner}, {km}. I'd offer a rematch, but the bean counters say it isn't fair.",
+      "I was {cave_km} km off. You were {km}, {winner}. That's why my name's on the building!"
+    ],
+    "geoguess_duel_won": [
+      "{winner} beats me with a miss of {km} km. Fine. FINE. Somebody recalibrate the planet!",
+      "{km} km off, and somehow that's enough to beat the CEO. Enjoy it, {winner}. Rematch. Now."
+    ],
+    "geoguess_solo": [
+      "{km} km off, {winner}. No witnesses, no competition: the purest science there is.",
+      "{winner} missed by {km} km. I'm writing that down. In pen."
+    ],
     "geoguess_result": [
       "{winner} takes it, {km} km off target. In our rocket division we'd call that a bullseye!",
       "Closest was {winner}, {km} km out. Somebody get that test subject a compass. And a raise. Actually, just the compass.",

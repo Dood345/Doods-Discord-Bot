@@ -65,7 +65,7 @@ class Spot:
 @dataclass
 class Round:
     id: int
-    guild_id: int
+    guild_id: Optional[int]     # None in a DM
     channel_id: int
     message_id: Optional[int]
     starter_id: int
@@ -98,6 +98,7 @@ class Result:
     paid: Optional[int] = None  # user who was paid Science Points
     achievements: tuple = ()
     cave_line: str = ""         # Cave's reasoning, when he played
+    cave_missed: bool = False   # he meant to play but couldn't
 
     @property
     def players(self) -> List[Guess]:
@@ -253,7 +254,7 @@ class GeoGuessService:
 
     # --- Rounds ---
 
-    async def create(self, guild_id: int, channel_id: int, starter_id: int, spot: Spot) -> Optional[Round]:
+    async def create(self, guild_id: Optional[int], channel_id: int, starter_id: int, spot: Spot) -> Optional[Round]:
         """A round that starts counting down once `mark_posted` is called; None if the channel already has one."""
         near = await asyncio.to_thread(self.gazetteer.nearest_city, spot.lat, spot.lon)
         async with self.db.get_connection() as conn:
@@ -372,7 +373,7 @@ class GeoGuessService:
         guesses = result.players   # Cave plays for glory only: he's never paid and never counts as the opponent
         # A win needs an opponent, and pays once a day: otherwise solo rounds would print points
         guild_id = result.round.guild_id
-        if len(guesses) >= 2 and await self.points.is_enabled(guild_id):
+        if guild_id and len(guesses) >= 2 and await self.points.is_enabled(guild_id):
             winner = guesses[0].user_id
             paid, earned = await self.points.award(guild_id, winner, WIN_POINTS, "geoguess",
                                                    f"geoguess:{guild_id}:{self.points.local_date()}:{winner}")
