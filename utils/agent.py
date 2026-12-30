@@ -37,7 +37,7 @@ class Tool:
     handler: Callable[..., Awaitable[str]]   # async (ctx, **args) -> str
     parameters: Dict = field(default_factory=lambda: {"type": "object", "properties": {}})
     requires_auth: bool = False    # homelab/owner-only; checked against ctx.user in code
-    requires_guild: bool = False   # needs a server (not available in DMs)
+    requires_guild: bool = False   # needs a server: refused at dispatch in DMs
     timeout: float = TOOL_TIMEOUT
 
     def schema(self) -> Dict:
@@ -55,12 +55,13 @@ class ToolRegistry:
     def _allowed(self, tool: Tool, ctx: ToolContext) -> bool:
         if tool.requires_auth and not is_authorized(ctx.user):
             return False
-        if tool.requires_guild and ctx.guild is None:
-            return False
         return tool.name not in ctx.blocked
 
     def schemas_for(self, ctx: ToolContext) -> List[Dict]:
-        """Only offer the model tools this caller may actually use."""
+        """Only offer the model tools this caller may actually use.
+
+        Server-only tools are offered in DMs too: dispatch refuses them there, so the model hears why.
+        While they were hidden it pretended instead (made-up GeoGuess rounds, raw tool-call text for music)."""
         return [t.schema() for t in self.tools.values() if self._allowed(t, ctx)]
 
     async def dispatch(self, name: str, raw_args: Any, ctx: ToolContext) -> str:
@@ -73,7 +74,8 @@ class ToolRegistry:
             logger.warning(f"Agent: denied tool {name} for user {ctx.user.id if ctx.user else None}")
             return "ERROR: access denied. This user is not authorized for facility systems."
         if tool.requires_guild and ctx.guild is None:
-            return "ERROR: this tool only works inside a server, not in DMs."
+            return ("ERROR: nothing happened. This only works in a server channel, and this is a private chat. Tell them "
+                    "to ask you again in a server; don't pretend it worked and don't offer a substitute.")
         if name in ctx.blocked:
             return f"ERROR: {name} isn't available for this message."
 

@@ -80,11 +80,15 @@ async def test_unknown_tool_and_bad_args_return_errors():
     assert "not valid JSON" in await reg.dispatch("service_status", "{nope", ctx)
 
 
-async def test_guild_tools_unavailable_in_dms():
+async def test_guild_tools_are_offered_in_dms_but_refused():
+    """Hidden, the model pretended: it 'started' a GeoGuess round that never existed."""
     reg = build_cave_tools()
     ctx = ToolContext(bot=fake_bot(), user=OWNER, guild=None)
-    assert "recommend_games" not in tool_names(reg.schemas_for(ctx))
-    assert "only works inside a server" in await reg.dispatch("recommend_games", {}, ctx)
+    assert {"recommend_games", "start_geoguess", "queue_song"} <= set(tool_names(reg.schemas_for(ctx)))
+    for name in (n for n, t in reg.tools.items() if t.requires_guild):
+        result = await reg.dispatch(name, {}, ctx)
+        assert result.startswith("ERROR: nothing happened.") and "in a server" in result
+    assert ctx.called == [] and ctx.bot.mock_calls == []
 
 
 async def test_string_arguments_and_unknown_keys():
